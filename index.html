@@ -1,6 +1,4 @@
-import os, re, json
-
-html_content = r'''<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
@@ -348,12 +346,6 @@ html_content = r'''<!DOCTYPE html>
       background: transparent;
       border-color: var(--border);
       color: var(--text-secondary);
-    }
-
-    .btn-danger-ghost {
-      background: transparent;
-      border-color: rgba(239, 68, 68, 0.35);
-      color: var(--danger);
     }
 
     .quick-action-row {
@@ -1179,7 +1171,7 @@ html_content = r'''<!DOCTYPE html>
       </div>
 
       <div class="steps-controls">
-        <input type="number" inputmode="numeric" id="steps-input" class="input-field tabular" placeholder="Anota tus pasos de Google Fit (ej. 8450)" />
+        <input type="number" inputmode="numeric" id="steps-input" class="input-field tabular" placeholder="Anota tus pasos de Google Fit (ej. 8450)" onkeydown="if(event.key==='Enter') saveStepsInput()" />
         <button class="btn" onclick="saveStepsInput()">Guardar</button>
       </div>
 
@@ -1318,7 +1310,7 @@ html_content = r'''<!DOCTYPE html>
       phase: 'FASE 1 · BASE Y ACTIVACIÓN',
       stepGoal: 8000,
       stepKmApprox: 5.6,
-      strengthDays: [1, 3, 5], // 1=Lun, 3=Mié, 5=Vie
+      strengthDays: [1, 3, 5],
       kcalTarget: '1,850–1,950 kcal',
       proteinTarget: '140–155g prot'
     },
@@ -1541,9 +1533,25 @@ html_content = r'''<!DOCTYPE html>
   }
 
   function formatShortDate(dateStr) {
+    if (!dateStr || typeof dateStr !== 'string' || !dateStr.includes('-')) return '--';
     const [y, m, d] = dateStr.split('-').map(Number);
     const dt = new Date(y, m - 1, d);
     return dt.toLocaleDateString('es-MX', { day: '2-digit', month: 'short' });
+  }
+
+  function sanitizeScans(scans) {
+    if (!Array.isArray(scans) || scans.length === 0) return [{ ...PLAN.baselineScan }];
+    const clean = scans
+      .filter(s => s && typeof s.date === 'string')
+      .map(s => ({
+        date: s.date,
+        weight: Number(s.weight),
+        fat: Number(s.fat),
+        visceral: Number(s.visceral),
+        muscle: Number(s.muscle)
+      }))
+      .filter(s => !isNaN(s.weight) && !isNaN(s.fat) && !isNaN(s.visceral) && !isNaN(s.muscle));
+    return clean.length > 0 ? clean : [{ ...PLAN.baselineScan }];
   }
 
   function loadState() {
@@ -1552,7 +1560,7 @@ html_content = r'''<!DOCTYPE html>
       saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
     } catch (e) {}
 
-    if (!saved) {
+    if (!saved || typeof saved !== 'object') {
       saved = {
         activeTab: 'hoy',
         chartMetric: 'weight',
@@ -1562,7 +1570,6 @@ html_content = r'''<!DOCTYPE html>
         scans: [{ ...PLAN.baselineScan }]
       };
 
-      // Migración suave desde la versión anterior si existe en el mismo navegador
       try {
         const oldV2 = JSON.parse(localStorage.getItem('calistenia_v2_state'));
         if (oldV2 && oldV2.straps) {
@@ -1573,10 +1580,10 @@ html_content = r'''<!DOCTYPE html>
       } catch (e) {}
     }
 
-    if (!saved.dailyLogs) saved.dailyLogs = {};
-    if (!saved.straps) saved.straps = {};
-    if (!saved.grocery) saved.grocery = {};
-    if (!saved.scans || saved.scans.length === 0) saved.scans = [{ ...PLAN.baselineScan }];
+    if (!saved.dailyLogs || typeof saved.dailyLogs !== 'object') saved.dailyLogs = {};
+    if (!saved.straps || typeof saved.straps !== 'object') saved.straps = {};
+    if (!saved.grocery || typeof saved.grocery !== 'object') saved.grocery = {};
+    saved.scans = sanitizeScans(saved.scans);
     if (!saved.chartMetric) saved.chartMetric = 'weight';
     return saved;
   }
@@ -1587,13 +1594,11 @@ html_content = r'''<!DOCTYPE html>
 
   function getDayLog(dateStr = todayStr) {
     if (!state.dailyLogs[dateStr]) {
-      const [y, m, d] = dateStr.split('-').map(Number);
-      const dow = new Date(y, m - 1, d).getDay();
       state.dailyLogs[dateStr] = {
         steps: 0,
         stepsDone: false,
         sportDone: false,
-        isStrengthOverride: null, // null = automático por día (L-X-V), true/false = cambio manual
+        isStrengthOverride: null,
         minMode: false,
         completed: {},
         efforts: {},
@@ -1611,7 +1616,9 @@ html_content = r'''<!DOCTYPE html>
   }
 
   function saveState() {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch (e) {}
   }
 
   /* =========================================================================
@@ -1636,12 +1643,12 @@ html_content = r'''<!DOCTYPE html>
 
   function updateProgress() {
     const log = getDayLog();
-    let total = 1; // Actividad diaria (pasos o deporte)
+    let total = 1;
     let done = (log.stepsDone || log.sportDone || log.steps >= PLAN.meta.stepGoal) ? 1 : 0;
 
     if (isStrengthDayToday()) {
       const setsPerEx = log.minMode ? 2 : 3;
-      total += 2; // warmup + cooldown
+      total += 2;
       if (log.completed[PLAN.warmup.id]) done++;
       if (log.completed[PLAN.cooldown.id]) done++;
       PLAN.strengthExercises.forEach(ex => {
@@ -1700,7 +1707,7 @@ html_content = r'''<!DOCTYPE html>
   function renderWeekStrip() {
     const strip = document.getElementById('week-strip');
     const now = new Date();
-    const currentDow = now.getDay(); // 0=Dom, 1=Lun...
+    const currentDow = now.getDay();
     const diffToMon = currentDow === 0 ? -6 : 1 - currentDow;
     const labels = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
 
@@ -1761,7 +1768,6 @@ html_content = r'''<!DOCTYPE html>
 
     const setsPerEx = log.minMode ? 2 : 3;
 
-    // Warmup card
     const wDone = !!log.completed[PLAN.warmup.id];
     const wOpen = !!openTechDrawers[PLAN.warmup.id];
     const warmupHtml = `
@@ -1790,7 +1796,6 @@ html_content = r'''<!DOCTYPE html>
       </div>
     `;
 
-    // Strength exercises
     const exercisesHtml = PLAN.strengthExercises.map(ex => {
       const sCount = Math.min(setsPerEx, ex.sets);
       const isOpen = !!openTechDrawers[ex.id];
@@ -1864,7 +1869,6 @@ html_content = r'''<!DOCTYPE html>
       `;
     }).join('');
 
-    // Cooldown card
     const cDone = !!log.completed[PLAN.cooldown.id];
     const cOpen = !!openTechDrawers[PLAN.cooldown.id];
     const cooldownHtml = `
@@ -1961,6 +1965,7 @@ html_content = r'''<!DOCTYPE html>
   }
 
   function renderProgressTab() {
+    state.scans = sanitizeScans(state.scans);
     const scans = [...state.scans].sort((a, b) => a.date.localeCompare(b.date));
     const first = scans[0];
     const latest = scans[scans.length - 1];
@@ -1997,7 +2002,6 @@ html_content = r'''<!DOCTYPE html>
       </div>
     `;
 
-    // Pre-fill scan form with latest scan values for 10-second editing
     const inW = document.getElementById('in-weight');
     if (document.activeElement !== inW && !inW.dataset.dirty) inW.value = latest.weight;
     const inF = document.getElementById('in-fat');
@@ -2034,7 +2038,7 @@ html_content = r'''<!DOCTYPE html>
     const yMin = minVal - pad;
     const yMax = maxVal + pad;
 
-    const W = 540, H = 155, pL = 42, pR = 20, pT = 18, pB = 26;
+    const W = 360, H = 160, pL = 36, pR = 18, pT = 20, pB = 24;
     const plotW = W - pL - pR;
     const plotH = H - pT - pB;
 
@@ -2068,7 +2072,7 @@ html_content = r'''<!DOCTYPE html>
     }).join('');
 
     wrap.innerHTML = `
-      <svg viewBox="0 0 ${W} ${H}" width="100%" height="100%" preserveAspectRatio="none">
+      <svg viewBox="0 0 ${W} ${H}" width="100%" height="100%" preserveAspectRatio="xMidYMid meet">
         <defs>
           <linearGradient id="greenFade" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stop-color="#22C55E" stop-opacity="0.28"/>
@@ -2137,7 +2141,8 @@ html_content = r'''<!DOCTYPE html>
     saveState();
     document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
     document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-    document.getElementById('panel-' + tab).classList.add('active');
+    const panel = document.getElementById('panel-' + tab);
+    if (panel) panel.classList.add('active');
     const activeBtn = document.querySelector(`.tab-btn[data-tab="${tab}"]`);
     if (activeBtn) activeBtn.classList.add('active');
     if (tab === 'progreso') renderProgressTab();
@@ -2307,6 +2312,7 @@ html_content = r'''<!DOCTYPE html>
     try {
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === 'object' && parsed.dailyLogs) {
+        parsed.scans = sanitizeScans(parsed.scans);
         state = parsed;
         saveState();
         renderAll();
@@ -2422,11 +2428,13 @@ html_content = r'''<!DOCTYPE html>
     document.getElementById('timer-presets').classList.toggle('open');
   }
 
-  // Mark form fields dirty when user edits manually
   ['in-weight', 'in-fat', 'in-visceral', 'in-muscle'].forEach(id => {
-    document.getElementById(id).addEventListener('input', (e) => {
-      e.target.dataset.dirty = '1';
-    });
+    const el = document.getElementById(id);
+    if (el) {
+      el.addEventListener('input', (e) => {
+        e.target.dataset.dirty = '1';
+      });
+    }
   });
 
   function renderAll() {
@@ -2443,32 +2451,3 @@ html_content = r'''<!DOCTYPE html>
 </script>
 </body>
 </html>
-'''
-
-out_path = 'index.html'
-with open(out_path, 'w', encoding='utf-8') as f:
-    f.write(html_content)
-
-# Basic verification
-size = os.path.getsize(out_path)
-script_match = re.search(r'<script>(.*)</script>', html_content, re.S)
-assert script_match, "Missing script tag"
-js_code = script_match.group(1)
-
-# Check onclick/onchange handlers exist as functions in JS
-handlers = set(re.findall(r'on(?:click|change)="([a-zA-Z0-9_]+)\(', html_content))
-defined_funcs = set(re.findall(r'function\s+([a-zA-Z0-9_]+)\s*\(', js_code))
-missing = handlers - defined_funcs
-print(f"File generated: {out_path} ({size} bytes)")
-print(f"Handlers checked: {len(handlers)}, Missing: {missing}")
-assert not missing, f"Missing JS functions: {missing}"
-
-# Try checking JS syntax with node if installed
-import subprocess
-try:
-    res = subprocess.run(['node', '--check', '-e', js_code], capture_output=True, text=True)
-    print("Node syntax check returncode:", res.returncode)
-    if res.stderr:
-        print("Node stderr:", res.stderr)
-except FileNotFoundError:
-    print("Node not available in sandbox; static check passed.")
