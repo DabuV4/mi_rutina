@@ -1,1059 +1,2474 @@
-<!DOCTYPE html>
+import os, re, json
+
+html_content = r'''<!DOCTYPE html>
 <html lang="es">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <meta name="theme-color" content="#0f172a">
-    <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <title>Plan 5 Días + 6 km Diarios</title>
-    <style>
-        :root {
-            --bg: #0f172a;
-            --card: #1e293b;
-            --text: #f8fafc;
-            --muted: #94a3b8;
-            --accent: #10b981;
-            --accent-hover: #059669;
-            --info: #38bdf8;
-            --warning: #f59e0b;
-            --danger: #ef4444;
-            --border: #334155;
-        }
-        * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
-        body { background-color: var(--bg); color: var(--text); padding-bottom: 145px; line-height: 1.45; }
-        
-        /* Header & Progress */
-        header { position: sticky; top: 0; z-index: 50; background: rgba(15, 23, 42, 0.95); backdrop-filter: blur(8px); padding: 10px 16px 12px; border-bottom: 1px solid var(--border); }
-        .header-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; max-width: 600px; margin-left: auto; margin-right: auto; }
-        h1 { font-size: 1.05rem; font-weight: 800; color: var(--accent); letter-spacing: 0.3px; }
-        .day-banner { max-width: 600px; margin: 0 auto 8px; font-size: 0.78rem; color: var(--info); font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
-        .progress-container { width: 100%; max-width: 600px; margin: 0 auto; background: var(--border); height: 10px; border-radius: 99px; overflow: hidden; }
-        .progress-bar { height: 100%; background: var(--accent); width: 0%; transition: width 0.3s ease; }
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0A0C0E" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Mi Rutina · Fase 1</title>
+  <style>
+    :root {
+      --bg: #0A0C0E;
+      --surface: #13161A;
+      --surface-2: #1A1F25;
+      --border: #232A33;
+      --border-strong: #323C48;
+      --text: #F2F5F7;
+      --text-secondary: #9AA5B1;
+      --text-muted: #66727F;
+      --accent: #22C55E;
+      --accent-dim: rgba(34, 197, 94, 0.14);
+      --accent-border: rgba(34, 197, 94, 0.42);
+      --accent-text: #4ADE80;
+      --warn: #F59E0B;
+      --warn-dim: rgba(245, 158, 11, 0.13);
+      --danger: #EF4444;
+      --danger-dim: rgba(239, 68, 68, 0.14);
+      --radius: 12px;
+      --radius-sm: 8px;
+    }
 
-        /* Weekly 6km Streak Bar */
-        .streak-bar { max-width: 600px; margin: 12px auto 0; padding: 0 16px; }
-        .streak-box { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
-        .streak-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 0.8rem; font-weight: 700; }
-        .streak-days { display: flex; gap: 6px; }
-        .day-pill { flex: 1; padding: 8px 0; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--muted); font-weight: 800; font-size: 0.8rem; text-align: center; cursor: pointer; transition: 0.15s; }
-        .day-pill.done { background: var(--accent); color: #000; border-color: var(--accent); }
-        .streak-reset { background: transparent; border: 1px solid var(--border); color: var(--muted); font-size: 0.72rem; padding: 3px 8px; border-radius: 6px; cursor: pointer; font-weight: 600; }
-        
-        /* Navigation Tabs */
-        .tabs { display: flex; gap: 6px; padding: 10px 16px 0; max-width: 600px; margin: 0 auto; }
-        .tab-btn { flex: 1; padding: 10px 4px; border: 1px solid var(--border); background: var(--card); color: var(--muted); border-radius: 8px; font-weight: 700; font-size: 0.78rem; cursor: pointer; transition: 0.2s; text-align: center; }
-        .tab-btn.active { background: var(--accent); color: #000; border-color: var(--accent); }
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
 
-        /* Main Container */
-        .container { max-width: 600px; margin: 0 auto; padding: 16px; }
-        .tab-content { display: none; }
-        .tab-content.active { display: block; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      line-height: 1.45;
+      padding-bottom: 96px;
+      min-height: 100vh;
+    }
 
-        /* Section Titles */
-        .phase-title { font-size: 1.02rem; font-weight: 800; margin: 22px 0 10px; padding-bottom: 6px; border-bottom: 2px solid var(--accent); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px; }
-        .phase-title:first-child { margin-top: 4px; }
-        .phase-subtitle { font-size: 0.76rem; color: var(--muted); font-weight: 500; }
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
 
-        /* Exercise Cards */
-        .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin-bottom: 12px; }
-        .card.highlight-km { border-color: rgba(56, 189, 248, 0.5); background: linear-gradient(180deg, rgba(30, 41, 59, 1) 0%, rgba(15, 23, 42, 0.9) 100%); }
-        .card-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 6px; }
-        .ex-title { font-size: 0.98rem; font-weight: 700; color: #fff; }
-        .ex-badge { background: #334155; color: #cbd5e1; font-size: 0.74rem; padding: 3px 8px; border-radius: 6px; font-weight: 600; white-space: nowrap; }
-        .ex-badge.km-badge { background: rgba(56, 189, 248, 0.2); color: var(--info); border: 1px solid rgba(56, 189, 248, 0.4); }
-        .ex-desc { font-size: 0.85rem; color: var(--muted); margin-bottom: 10px; }
-        .ex-steps { background: rgba(15, 23, 42, 0.55); border-left: 3px solid var(--info); padding: 8px 10px; border-radius: 0 8px 8px 0; font-size: 0.82rem; color: #e2e8f0; margin-bottom: 12px; }
-        .ex-steps strong { color: var(--info); }
-        
-        /* Strap Number Input */
-        .strap-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; font-size: 0.83rem; background: rgba(15, 23, 42, 0.6); padding: 6px 10px; border-radius: 8px; }
-        .strap-input { width: 70px; padding: 5px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); color: var(--warning); font-weight: 700; text-align: center; }
+    /* Header */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(10, 12, 14, 0.92);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+    }
 
-        /* Sets & Checkboxes */
-        .sets-grid { display: flex; gap: 8px; flex-wrap: wrap; }
-        .set-btn { flex: 1; min-width: 75px; padding: 10px 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-weight: 700; font-size: 0.83rem; cursor: pointer; transition: 0.15s; text-align: center; }
-        .set-btn.done { background: var(--accent); color: #000; border-color: var(--accent); }
-        .timer-quick-btn { padding: 8px 12px; border-radius: 8px; border: 1px solid var(--warning); background: transparent; color: var(--warning); font-weight: 700; font-size: 0.8rem; cursor: pointer; }
+    .header-inner {
+      max-width: 620px;
+      margin: 0 auto;
+      padding: 12px 16px 10px;
+    }
 
-        /* Sticky Bottom Timer Bar */
-        .timer-bar { position: fixed; bottom: 0; left: 0; right: 0; background: #090d16; border-top: 2px solid var(--border); padding: 10px 16px; z-index: 100; display: flex; flex-direction: column; gap: 8px; max-width: 600px; margin: 0 auto; }
-        .timer-display-row { display: flex; justify-content: space-between; align-items: center; }
-        .timer-digits { font-size: 1.9rem; font-weight: 900; font-variant-numeric: tabular-nums; color: var(--accent); line-height: 1.1; }
-        .timer-digits.running { color: var(--warning); }
-        .timer-digits.finished { color: var(--danger); animation: pulse 0.8s infinite; }
-        .timer-controls { display: flex; gap: 5px; flex-wrap: wrap; }
-        .t-btn { flex: 1; padding: 8px 4px; border-radius: 6px; background: var(--card); color: var(--text); font-weight: 700; font-size: 0.74rem; cursor: pointer; border: 1px solid var(--border); text-align: center; white-space: nowrap; }
-        .t-btn.primary { background: var(--accent); color: #000; border-color: var(--accent); }
-        .t-btn.danger { background: var(--danger); color: #fff; border-color: var(--danger); }
-        .t-btn.km-timer { border-color: var(--info); color: var(--info); }
+    .header-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
 
-        /* Diet, Lists & Weight Styles */
-        .meal-item { display: flex; align-items: flex-start; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--border); cursor: pointer; }
-        .meal-item:last-child { border-bottom: none; }
-        .meal-check { width: 22px; height: 22px; accent-color: var(--accent); margin-top: 2px; cursor: pointer; flex-shrink: 0; }
-        .food-pill-group { margin-top: 8px; }
-        .food-cat { font-size: 0.85rem; font-weight: 700; color: var(--accent); margin: 10px 0 4px; }
-        .food-list { font-size: 0.84rem; color: #e2e8f0; background: rgba(15, 23, 42, 0.5); padding: 8px 10px; border-radius: 8px; }
-        .sos-step { background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.4); border-radius: 8px; padding: 10px; margin-top: 8px; font-size: 0.84rem; }
-        .sos-step strong { color: var(--warning); display: block; margin-bottom: 2px; }
-        .info-box { background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 8px; padding: 10px; margin-top: 8px; font-size: 0.83rem; color: #e2e8f0; }
-        .info-box strong { color: var(--info); }
-        .weight-box { display: flex; gap: 8px; margin-top: 10px; }
-        .weight-input { flex: 1; padding: 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 0.95rem; }
-        .reset-btn { width: 100%; padding: 12px; margin-top: 16px; background: transparent; border: 1px solid var(--danger); color: var(--danger); border-radius: 8px; font-weight: 700; cursor: pointer; }
-        details summary { cursor: pointer; font-weight: 700; color: var(--accent); font-size: 0.9rem; padding: 6px 0; outline: none; }
+    .brand-block {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
 
-        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
-    </style>
+    .phase-kicker {
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--accent-text);
+    }
+
+    .header-date {
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--text);
+      text-transform: capitalize;
+    }
+
+    .header-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .day-chip {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 4px 9px;
+      border-radius: 99px;
+      border: 1px solid var(--accent-border);
+      background: var(--accent-dim);
+      color: var(--accent-text);
+      white-space: nowrap;
+    }
+
+    .day-chip.rest {
+      border-color: var(--border-strong);
+      background: var(--surface-2);
+      color: var(--text-secondary);
+    }
+
+    .progress-track {
+      margin-top: 10px;
+      height: 4px;
+      background: var(--surface-2);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      transition: width 0.25s ease;
+    }
+
+    .progress-meta {
+      margin-top: 5px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.72rem;
+      color: var(--text-muted);
+    }
+
+    /* Navigation Tabs */
+    .nav-wrap {
+      max-width: 620px;
+      margin: 0 auto;
+      padding: 12px 16px 0;
+    }
+
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      background: var(--surface);
+      padding: 4px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+    }
+
+    .tab-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 9px 8px;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      border-radius: 7px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s;
+    }
+
+    .tab-btn svg {
+      width: 15px;
+      height: 15px;
+      flex-shrink: 0;
+    }
+
+    .tab-btn.active {
+      background: var(--surface-2);
+      color: var(--text);
+      box-shadow: inset 0 0 0 1px var(--border-strong);
+    }
+
+    .tab-btn.active svg {
+      color: var(--accent);
+    }
+
+    /* Main Layout */
+    main {
+      max-width: 620px;
+      margin: 0 auto;
+      padding: 14px 16px 24px;
+    }
+
+    .tab-panel {
+      display: none;
+    }
+
+    .tab-panel.active {
+      display: block;
+    }
+
+    /* Cards & Sections */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+
+    .card.accent-card {
+      border-color: var(--accent-border);
+    }
+
+    .section-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      margin: 18px 0 10px;
+    }
+
+    .section-head:first-child {
+      margin-top: 2px;
+    }
+
+    .section-title {
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-secondary);
+    }
+
+    .section-sub {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+    }
+
+    /* Steps & Activity Card */
+    .steps-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 12px;
+      margin-bottom: 10px;
+    }
+
+    .steps-number {
+      font-size: 1.85rem;
+      font-weight: 800;
+      line-height: 1;
+      letter-spacing: -0.02em;
+      color: var(--text);
+    }
+
+    .steps-number.done {
+      color: var(--accent-text);
+    }
+
+    .steps-target {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      margin-top: 4px;
+    }
+
+    .steps-bar {
+      height: 8px;
+      background: var(--surface-2);
+      border-radius: 99px;
+      overflow: hidden;
+      margin-bottom: 12px;
+    }
+
+    .steps-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      transition: width 0.25s ease;
+    }
+
+    .steps-controls {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .input-field {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: var(--radius-sm);
+      padding: 9px 11px;
+      font-size: 0.9rem;
+      outline: none;
+    }
+
+    .input-field:focus {
+      border-color: var(--accent);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 9px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.15s;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+
+    .btn:active {
+      transform: scale(0.98);
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #041309;
+      font-weight: 700;
+    }
+
+    .btn-active-outline {
+      background: var(--accent-dim);
+      border-color: var(--accent);
+      color: var(--accent-text);
+    }
+
+    .btn-ghost {
+      background: transparent;
+      border-color: var(--border);
+      color: var(--text-secondary);
+    }
+
+    .btn-danger-ghost {
+      background: transparent;
+      border-color: rgba(239, 68, 68, 0.35);
+      color: var(--danger);
+    }
+
+    .quick-action-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    /* Week Strip */
+    .week-strip {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 6px;
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+    }
+
+    .week-cell {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      padding: 6px 2px;
+      border-radius: 8px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+    }
+
+    .week-cell.today {
+      border-color: var(--border-strong);
+      background: var(--surface-2);
+    }
+
+    .week-cell.done {
+      border-color: var(--accent-border);
+      background: var(--accent-dim);
+    }
+
+    .week-label {
+      font-size: 0.7rem;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+
+    .week-cell.done .week-label {
+      color: var(--accent-text);
+    }
+
+    .week-dots {
+      display: flex;
+      gap: 3px;
+      height: 6px;
+      align-items: center;
+    }
+
+    .dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--border-strong);
+    }
+
+    .dot.steps {
+      background: var(--accent);
+    }
+
+    .dot.strength {
+      background: #F2F5F7;
+    }
+
+    /* Mode Switch & Toolbar */
+    .routine-toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+
+    .min-mode-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 11px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-secondary);
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .min-mode-toggle.active {
+      border-color: rgba(245, 158, 11, 0.5);
+      background: var(--warn-dim);
+      color: #FBBF24;
+    }
+
+    .toggle-pill {
+      width: 28px;
+      height: 16px;
+      border-radius: 99px;
+      background: var(--border-strong);
+      position: relative;
+      transition: background 0.15s;
+    }
+
+    .toggle-pill::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--text);
+      transition: transform 0.15s;
+    }
+
+    .min-mode-toggle.active .toggle-pill {
+      background: var(--warn);
+    }
+
+    .min-mode-toggle.active .toggle-pill::after {
+      transform: translateX(12px);
+      background: #0A0C0E;
+    }
+
+    .min-mode-banner {
+      background: var(--warn-dim);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      color: #FCD34D;
+      font-size: 0.8rem;
+      padding: 9px 12px;
+      border-radius: var(--radius-sm);
+      margin-bottom: 12px;
+    }
+
+    /* Exercise Cards */
+    .ex-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+      margin-bottom: 6px;
+    }
+
+    .ex-name {
+      font-size: 0.96rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .ex-meta {
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+      margin-top: 2px;
+    }
+
+    .ex-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .badge {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+
+    .tech-btn {
+      font-size: 0.73rem;
+      font-weight: 700;
+      padding: 4px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border-strong);
+      background: transparent;
+      color: var(--text-secondary);
+      cursor: pointer;
+    }
+
+    .tech-btn.open {
+      border-color: var(--accent-border);
+      color: var(--accent-text);
+      background: var(--accent-dim);
+    }
+
+    /* Technique Drawer */
+    .tech-drawer {
+      display: none;
+      margin: 10px 0 12px;
+      padding: 11px 12px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--accent);
+      border-radius: 8px;
+      font-size: 0.82rem;
+      color: var(--text-secondary);
+    }
+
+    .tech-drawer.open {
+      display: block;
+    }
+
+    .tech-steps {
+      padding-left: 16px;
+      margin-bottom: 8px;
+      color: var(--text);
+    }
+
+    .tech-steps li {
+      margin-bottom: 4px;
+    }
+
+    .tech-note {
+      margin-bottom: 6px;
+      font-size: 0.8rem;
+    }
+
+    .tech-note strong {
+      color: var(--text);
+    }
+
+    .video-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 6px;
+      padding: 7px 11px;
+      border-radius: 7px;
+      background: var(--surface-2);
+      border: 1px solid var(--border-strong);
+      color: var(--text);
+      font-size: 0.78rem;
+      font-weight: 600;
+      text-decoration: none;
+    }
+
+    .video-link svg {
+      width: 14px;
+      height: 14px;
+      color: var(--accent);
+    }
+
+    /* Strap Row */
+    .strap-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin: 10px 0;
+      padding: 7px 10px;
+      border-radius: 8px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+    }
+
+    .strap-input {
+      width: 68px;
+      padding: 5px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface-2);
+      color: var(--accent-text);
+      font-weight: 700;
+      text-align: center;
+      font-size: 0.85rem;
+    }
+
+    /* Set Buttons */
+    .sets-row {
+      display: flex;
+      gap: 7px;
+      flex-wrap: wrap;
+      margin-top: 10px;
+    }
+
+    .set-btn {
+      flex: 1;
+      min-width: 78px;
+      padding: 11px 8px;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg);
+      color: var(--text);
+      font-weight: 700;
+      font-size: 0.83rem;
+      cursor: pointer;
+      transition: 0.14s;
+    }
+
+    .set-btn.done {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #041309;
+    }
+
+    .timer-inline-btn {
+      padding: 10px 11px;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface-2);
+      color: var(--text-secondary);
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    /* Effort Selector */
+    .effort-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+    }
+
+    .effort-label {
+      font-size: 0.74rem;
+      color: var(--text-muted);
+    }
+
+    .effort-pills {
+      display: flex;
+      gap: 5px;
+    }
+
+    .effort-pill {
+      padding: 4px 9px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text-muted);
+      font-size: 0.72rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .effort-pill.active-facil {
+      background: var(--accent-dim);
+      border-color: var(--accent);
+      color: var(--accent-text);
+    }
+
+    .effort-pill.active-justo {
+      background: var(--surface-2);
+      border-color: var(--text-secondary);
+      color: var(--text);
+    }
+
+    .effort-pill.active-pesado {
+      background: var(--warn-dim);
+      border-color: var(--warn);
+      color: #FBBF24;
+    }
+
+    .progression-hint {
+      margin-top: 8px;
+      font-size: 0.76rem;
+      color: var(--accent-text);
+      background: var(--accent-dim);
+      padding: 6px 9px;
+      border-radius: 6px;
+    }
+
+    /* Checklists (Food & Grocery) */
+    .check-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 11px;
+      padding: 11px 0;
+      border-bottom: 1px solid var(--border);
+      cursor: pointer;
+    }
+
+    .check-item:last-child {
+      border-bottom: none;
+      padding-bottom: 2px;
+    }
+
+    .check-box {
+      width: 20px;
+      height: 20px;
+      margin-top: 2px;
+      accent-color: var(--accent);
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+
+    .check-title {
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .check-desc {
+      font-size: 0.81rem;
+      color: var(--text-secondary);
+      margin-top: 2px;
+    }
+
+    .check-item.checked .check-title {
+      text-decoration: line-through;
+      color: var(--text-muted);
+    }
+
+    /* Accordions */
+    details.acc {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin-bottom: 10px;
+      overflow: hidden;
+    }
+
+    details.acc summary {
+      list-style: none;
+      padding: 13px 14px;
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: var(--text);
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    details.acc summary::-webkit-details-marker {
+      display: none;
+    }
+
+    details.acc summary::after {
+      content: "+";
+      font-size: 1.1rem;
+      font-weight: 400;
+      color: var(--accent);
+      line-height: 1;
+    }
+
+    details.acc[open] summary::after {
+      content: "−";
+    }
+
+    details.acc[open] summary {
+      border-bottom: 1px solid var(--border);
+    }
+
+    .acc-body {
+      padding: 12px 14px;
+      font-size: 0.84rem;
+      color: var(--text-secondary);
+    }
+
+    .guide-item {
+      padding: 9px 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .guide-item:last-child {
+      border-bottom: none;
+      padding-bottom: 0;
+    }
+
+    .guide-item:first-child {
+      padding-top: 0;
+    }
+
+    .guide-title {
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 2px;
+    }
+
+    .tag-good {
+      color: var(--accent-text);
+      font-weight: 600;
+    }
+
+    .tag-avoid {
+      color: #FBBF24;
+      font-weight: 600;
+    }
+
+    /* Progress KPI & Chart */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .kpi-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px;
+    }
+
+    .kpi-label {
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .kpi-val {
+      font-size: 1.45rem;
+      font-weight: 800;
+      margin-top: 4px;
+      color: var(--text);
+    }
+
+    .kpi-delta {
+      font-size: 0.74rem;
+      font-weight: 600;
+      margin-top: 2px;
+      color: var(--text-muted);
+    }
+
+    .kpi-delta.good {
+      color: var(--accent-text);
+    }
+
+    .kpi-delta.bad {
+      color: #FBBF24;
+    }
+
+    .metric-tabs {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+
+    .metric-pill {
+      padding: 5px 10px;
+      border-radius: 99px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text-secondary);
+      font-size: 0.75rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .metric-pill.active {
+      border-color: var(--accent);
+      background: var(--accent-dim);
+      color: var(--accent-text);
+    }
+
+    .chart-wrap {
+      width: 100%;
+      height: 175px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .field-group label {
+      display: block;
+      font-size: 0.73rem;
+      color: var(--text-secondary);
+      margin-bottom: 4px;
+      font-weight: 600;
+    }
+
+    .history-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.8rem;
+      margin-top: 8px;
+    }
+
+    .history-table th,
+    .history-table td {
+      padding: 8px 4px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+    }
+
+    .history-table th {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      font-weight: 700;
+    }
+
+    .del-row-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      cursor: pointer;
+      font-size: 0.85rem;
+      padding: 2px 6px;
+    }
+
+    .del-row-btn:hover {
+      color: var(--danger);
+    }
+
+    .history-14 {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .h14-cell {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 6px 4px;
+      text-align: center;
+      font-size: 0.68rem;
+      color: var(--text-muted);
+    }
+
+    .h14-cell.steps-ok {
+      border-color: var(--accent-border);
+      background: var(--accent-dim);
+      color: var(--accent-text);
+    }
+
+    .h14-cell .h14-tag {
+      display: block;
+      margin-top: 2px;
+      font-size: 0.65rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    /* Compact Floating Timer Dock */
+    .timer-dock {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 60;
+      background: rgba(13, 16, 20, 0.96);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-top: 1px solid var(--border-strong);
+    }
+
+    .timer-dock-inner {
+      max-width: 620px;
+      margin: 0 auto;
+      padding: 9px 16px;
+    }
+
+    .timer-main-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .timer-left {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .timer-digits {
+      font-size: 1.45rem;
+      font-weight: 800;
+      color: var(--text);
+      line-height: 1;
+    }
+
+    .timer-digits.running {
+      color: var(--accent-text);
+    }
+
+    .timer-digits.finished {
+      color: var(--warn);
+      animation: blink 0.8s infinite;
+    }
+
+    .timer-label {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .timer-actions {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      flex-shrink: 0;
+    }
+
+    .t-btn {
+      padding: 7px 11px;
+      border-radius: 7px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .t-btn.go {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #041309;
+    }
+
+    .timer-presets {
+      display: none;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 6px;
+      margin-top: 9px;
+      padding-top: 9px;
+      border-top: 1px solid var(--border);
+    }
+
+    .timer-presets.open {
+      display: grid;
+    }
+
+    .preset-btn {
+      padding: 7px 4px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text-secondary);
+      font-size: 0.74rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    @keyframes blink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.35; }
+    }
+  </style>
 </head>
 <body>
 
 <header>
-    <div class="header-top">
-        <h1>PLAN 5 DÍAS + 6 KM DIARIOS</h1>
-        <span id="progress-text" style="font-size: 0.82rem; font-weight: 700; color: var(--muted);">0% Día</span>
+  <div class="header-inner">
+    <div class="header-row">
+      <div class="brand-block">
+        <span class="phase-kicker" id="phase-kicker">FASE 1 · BASE Y ACTIVACIÓN</span>
+        <span class="header-date" id="header-date">Cargando...</span>
+      </div>
+      <div class="header-meta">
+        <span class="day-chip" id="day-chip">Fuerza</span>
+      </div>
     </div>
-    <div class="day-banner">
-        <span id="today-indicator">📅 Cargando día...</span>
-        <span id="wake-status" style="font-size:0.72rem; color:var(--muted);">💡 Pantalla activa</span>
+    <div class="progress-track">
+      <div class="progress-fill" id="progress-fill"></div>
     </div>
-    <div class="progress-container">
-        <div class="progress-bar" id="progress-bar"></div>
+    <div class="progress-meta">
+      <span id="progress-text">0% del día</span>
+      <span id="wake-status">Pantalla activa</span>
     </div>
+  </div>
 </header>
 
-<!-- RACHA SEMANAL DE 7 DÍAS (6.0 KM) -->
-<div class="streak-bar">
-    <div class="streak-box">
-        <div class="streak-header">
-            <span id="streak-counter" style="color:var(--accent);">🔥 Racha Semanal 6.0 km: 0/7 días</span>
-            <button class="streak-reset" onclick="resetStreak()">🔄 Reiniciar Semana</button>
-        </div>
-        <div class="streak-days" id="streak-days-container"></div>
-    </div>
+<div class="nav-wrap">
+  <nav class="tabs" aria-label="Navegación principal">
+    <button class="tab-btn active" data-tab="hoy" onclick="switchTab('hoy')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+      Hoy
+    </button>
+    <button class="tab-btn" data-tab="comida" onclick="switchTab('comida')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>
+      Comida
+    </button>
+    <button class="tab-btn" data-tab="progreso" onclick="switchTab('progreso')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+      Progreso
+    </button>
+  </nav>
 </div>
 
-<div class="tabs">
-    <button class="tab-btn active" id="btn-tab-fuerza" onclick="switchTab('fuerza', this)">💪 L-M-V Fuerza</button>
-    <button class="tab-btn" id="btn-tab-quema" onclick="switchTab('quema', this)">🔥 M-J Quema</button>
-    <button class="tab-btn" id="btn-tab-sd" onclick="switchTab('sd', this)">👟 S-D 6km</button>
-    <button class="tab-btn" id="btn-tab-dieta" onclick="switchTab('dieta', this)">🥩 Dieta & Súper</button>
-</div>
-
-<div class="container">
-    <!-- TAB 1: L-M-V FUERZA ADAPTADA -->
-    <div id="tab-fuerza" class="tab-content active">
-        <div class="phase-title">
-            <span>Meta Diaria: 6.0 km (~8,000 pasos)</span>
-            <span class="phase-subtitle">2 vueltas de 3 km • A tu ritmo</span>
-        </div>
-        <div id="daily-km-fuerza"></div>
-
-        <div class="phase-title">
-            <span>Fase 1: Calentamiento Progresivo</span>
-            <span class="phase-subtitle">8-10 min • Pies apoyados en barra</span>
-        </div>
-        <div id="warmup-list"></div>
-
-        <div class="phase-title">
-            <span>Fase 2: Fuerza Adaptada (90+ kg)</span>
-            <span class="phase-subtitle">Baja las anillas solo al lograr 3x12 sin dolor</span>
-        </div>
-        <div id="strength-list"></div>
-
-        <div class="phase-title">
-            <span>Fase 3: Enfriamiento Paso a Paso</span>
-            <span class="phase-subtitle">5-6 min • Guía de postura</span>
-        </div>
-        <div id="cooldown-list"></div>
-
-        <button class="reset-btn" onclick="resetWorkout('fuerza')">🔄 Reiniciar Casillas de L-M-V</button>
-    </div>
-
-    <!-- TAB 2: M-J QUEMA Y MOVILIDAD -->
-    <div id="tab-quema" class="tab-content">
-        <div class="phase-title">
-            <span>Bloque 1: Meta Diaria 6.0 km (~8,000 pasos)</span>
-            <span class="phase-subtitle">2 bloques de 3 km (~35 min c/u)</span>
-        </div>
-        <div id="walk-list"></div>
-
-        <div class="phase-title">
-            <span>Bloque 2: Circuito Metabólico Sin Saltos</span>
-            <span class="phase-subtitle">3 Rondas • 40s trabajo x 20s descanso</span>
-        </div>
-        <div id="cardio-list"></div>
-
-        <div class="phase-title">
-            <span>Bloque 3: Descompresión Articular</span>
-            <span class="phase-subtitle">Descarga de hombros, espalda y cadera</span>
-        </div>
-        <div id="mobility-list"></div>
-
-        <button class="reset-btn" onclick="resetWorkout('quema')">🔄 Reiniciar Casillas de M-J</button>
-    </div>
-
-    <!-- TAB 3: SÁBADO Y DOMINGO (6.0 KM DIARIOS) -->
-    <div id="tab-sd" class="tab-content">
-        <div class="phase-title">
-            <span>Sábado: Meta Diaria 6.0 km (~8,000 pasos)</span>
-            <span class="phase-subtitle">2 vueltas de 3.0 km (~35 min c/u)</span>
-        </div>
-        <div id="sabado-km-list"></div>
-
-        <div class="phase-title">
-            <span>Domingo: Meta Diaria 6.0 km (~8,000 pasos)</span>
-            <span class="phase-subtitle">2 vueltas de 3.0 km (~35 min c/u)</span>
-        </div>
-        <div id="domingo-km-list"></div>
-
-        <button class="reset-btn" onclick="resetWorkout('sd')">🔄 Reiniciar Casillas de Sábado y Domingo</button>
-    </div>
-
-    <!-- TAB 4: DIETA FIJA, SÚPER, ANSIEDAD Y PESO -->
-    <div id="tab-dieta" class="tab-content">
-        <div class="card">
-            <div class="ex-title" style="margin-bottom: 4px;">✅ Check Diario: Menú (~1,970 kcal) + 6 km</div>
-            <div class="ex-desc">Marca tus comidas y tus 2 bloques de 3 km todos los días (Lunes a Domingo).</div>
-            <div id="meals-list"></div>
-            <button class="t-btn" style="width:100%; margin-top:12px; padding:10px;" onclick="resetMeals()">Reiniciar Check de Hoy</button>
-        </div>
-
-        <div class="card highlight-km">
-            <div class="ex-title" style="margin-bottom: 4px;">🗺️ Cómo medir tus 6 km sin podómetro</div>
-            <div class="ex-desc">Con 1.74 m de estatura, 8,000 pasos equivalen a <strong>6.0 kilómetros</strong> (~70 min totales al día).</div>
-            <div class="info-box">
-                <strong>El Truco de la Ruta Fija (1.5 km):</strong><br>
-                1. En Google Maps mide <strong>1.5 km</strong> desde tu casa hasta una tienda, parque o esquina fija.<br>
-                2. Ir hasta ese punto y regresar a tu casa son <strong>3.0 km exactos (4,000 pasos)</strong> y te toma ~35 min a paso firme.<br>
-                3. Haz esa vuelta <strong>2 veces al día</strong> (ej. tarde y noche) = <strong>6.0 km (8,000 pasos)</strong> sin contar un solo paso.
-            </div>
-        </div>
-
-        <div class="card">
-            <div class="ex-title" style="margin-bottom: 4px;">🚨 Botón SOS: Ansiedad de Comer</div>
-            <div class="ex-desc">Aplica estos 3 pasos en orden cuando sientas ganas de picar o pedir comida:</div>
-            <div class="sos-step">
-                <strong>Paso 1 (Minuto 0 a 5): Freno de Volumen Líquido</strong>
-                Toma un vaso grande con mucho hielo de agua mineral con limón y sal, o tu refresco sin azúcar. El gas llena el estómago y calma la urgencia cerebral.
-            </div>
-            <div class="sos-step">
-                <strong>Paso 2 (Minuto 5 a 15): Comodín Crujiente o Dulce</strong>
-                Si necesitas masticar algo ya, come un plato grande de pepino o jícama con limón, Tajín y salsa picante (<40 kcal), o un tazón grande de gelatina light sin azúcar.
-            </div>
-            <div class="sos-step">
-                <strong>Paso 3: Si tienes que comprar comida en la calle</strong>
-                Pide pollo asado/rostizado (sin piel, con tortillas de maíz y salsa) o 1 hamburguesa sencilla sin mayonesa, sin papas fritas y con refresco sin azúcar.
-            </div>
-        </div>
-
-        <div class="card">
-            <div class="ex-title" style="margin-bottom: 4px;">🛍️ Lista del Súper Semanal (Cantidades para 7 Días)</div>
-            <div class="ex-desc">Cantidades exactas para cumplir tu menú fijo toda la semana sin que te falte nada:</div>
-            <details open>
-                <summary>Ver / Ocultar Checklist del Súper</summary>
-                <div id="grocery-list" style="margin-top: 8px;"></div>
-                <button class="t-btn" style="width:100%; margin-top:12px; padding:10px;" onclick="resetGrocery()">Reiniciar Lista del Súper</button>
-            </details>
-        </div>
-
-        <div class="card">
-            <div class="ex-title" style="margin-bottom: 4px;">🛡️ Blindaje de Fin de Semana (Sábado y Domingo)</div>
-            <div class="ex-desc">Cómo darte un gusto el fin de semana sin borrar el déficit de lunes a viernes:</div>
-            <div class="info-box">
-                <strong>1. Haz 1 Comida Libre, no un "Fin de Semana Libre":</strong> Elige una comida del sábado o domingo para comer lo que te guste (tacos, hamburguesa o 2-3 rebanadas de pizza), pero desayuna tus huevos con verdura y cena ligero (atún o pollo).<br><br>
-                <strong>2. El Seguro de los 6 km:</strong> El día que hagas tu comida libre, no perdones tus 6 km de caminata. Eso equilibra la glucosa y evita que acumules grasa.
-            </div>
-        </div>
-
-        <div class="card">
-            <div class="ex-title" style="margin-bottom: 4px;">🛒 Lista Cerrada ("Solo como esto")</div>
-            <div class="ex-desc">No te compliques: arma todas tus comidas solo con estos ingredientes:</div>
-            <div class="food-pill-group">
-                <div class="food-cat">🥩 1. Proteínas (Elige 1 por comida)</div>
-                <div class="food-list">Huevo entero, pechuga de pollo, bistec de res magro, atún en agua, filete de pescado, queso panela/cottage, yogur griego sin azúcar.</div>
-                <div class="food-cat">🍚 2. Carbohidratos Medidos</div>
-                <div class="food-list">Tortillas de maíz, tostadas horneadas, arroz cocido, papa cocida/al horno, avena y fruta (manzana, plátano, fresas).</div>
-                <div class="food-cat">🥑 3. Grasas Controladas</div>
-                <div class="food-list">Aguacate (1/3 en comida, 1/4 en cena), almendras (15 pzas) y aceite en spray.</div>
-                <div class="food-cat">🥒 4. Libres (Volumen Infinito)</div>
-                <div class="food-list">Pepino, jícama, apio, lechuga, espinaca, calabacita, brócoli, jitomate, cebolla, salsa casera, gelatina sin azúcar, café negro, agua mineral y refresco sin azúcar.</div>
-            </div>
-        </div>
-
-        <div class="card">
-            <div class="ex-title" style="margin-bottom: 4px;">⚖️ Registro de Peso (Viernes en ayunas)</div>
-            <div class="ex-desc">Registra tu peso semanal para ver la tendencia real.</div>
-            <div class="weight-box">
-                <input type="number" step="0.1" id="weight-input" class="weight-input" placeholder="Ej. 91.5">
-                <button class="t-btn primary" style="flex:0 0 100px; font-size:0.85rem;" onclick="saveWeight()">Guardar</button>
-            </div>
-            <div id="weight-history" style="margin-top: 12px; font-size: 0.85rem; color: var(--muted);"></div>
-        </div>
-
-        <div class="card">
-            <div class="ex-title" style="margin-bottom: 4px;">💾 Respaldo entre Dispositivos</div>
-            <div class="ex-desc">Copia tus datos para pasarlos de tu PC a tu celular o viceversa.</div>
-            <div style="display:flex; gap:8px;">
-                <button class="t-btn" style="padding:10px;" onclick="exportData()">📋 Copiar Respaldo</button>
-                <button class="t-btn" style="padding:10px;" onclick="importData()">📥 Pegar Respaldo</button>
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- CRONÓMETRO FLOTANTE -->
-<div class="timer-bar">
-    <div class="timer-display-row">
+<main>
+  <!-- TAB 1: HOY -->
+  <section id="panel-hoy" class="tab-panel active">
+    <div class="card accent-card">
+      <div class="steps-top">
         <div>
-            <span style="font-size: 0.72rem; color: var(--muted); display:block;" id="timer-label">CRONÓMETRO DE DESCANSO</span>
-            <div class="timer-digits" id="timer-display">01:30</div>
+          <div class="section-title" style="margin-bottom:4px;">Actividad diaria</div>
+          <div class="steps-number tabular" id="steps-display">0</div>
+          <div class="steps-target" id="steps-target-label">Meta: 8,000 pasos (~5.6 km)</div>
         </div>
-        <div style="display:flex; gap:6px;">
-            <button class="t-btn primary" onclick="toggleTimer()" id="start-pause-btn" style="padding: 10px 14px; font-size:0.85rem;">▶ Iniciar</button>
-            <button class="t-btn danger" onclick="stopTimer()" style="padding: 10px 12px; font-size:0.85rem;">⏹</button>
+        <div class="badge tabular" id="steps-pct-badge">0%</div>
+      </div>
+
+      <div class="steps-bar">
+        <div class="steps-bar-fill" id="steps-bar-fill"></div>
+      </div>
+
+      <div class="steps-controls">
+        <input type="number" inputmode="numeric" id="steps-input" class="input-field tabular" placeholder="Anota tus pasos de Google Fit (ej. 8450)" />
+        <button class="btn" onclick="saveStepsInput()">Guardar</button>
+      </div>
+
+      <div class="quick-action-row">
+        <button class="btn" id="btn-steps-done" onclick="toggleStepsDone()">✓ 8,000+ cumplidos</button>
+        <button class="btn" id="btn-sport-done" onclick="toggleSportDone()">Jugué deporte</button>
+      </div>
+
+      <div class="week-strip" id="week-strip"></div>
+    </div>
+
+    <div id="today-routine-area"></div>
+  </section>
+
+  <!-- TAB 2: COMIDA -->
+  <section id="panel-comida" class="tab-panel">
+    <div class="card">
+      <div class="section-head" style="margin-top:0; margin-bottom:6px;">
+        <span class="section-title">Check flexible de hoy</span>
+        <span class="section-sub" id="diet-target-badge">1,850–1,950 kcal · 140–155g prot</span>
+      </div>
+      <div id="meals-container"></div>
+    </div>
+
+    <div class="section-head">
+      <span class="section-title">Vida real: calle, casa e improvisar</span>
+      <span class="section-sub">Consulta en 2 segundos</span>
+    </div>
+
+    <div id="guides-container"></div>
+
+    <div class="section-head">
+      <span class="section-title">Lista del súper semanal</span>
+      <button class="btn btn-ghost" style="padding:4px 9px; font-size:0.73rem;" onclick="resetGrocery()">Reiniciar lista</button>
+    </div>
+
+    <details class="acc">
+      <summary>Ver checklist del súper (7 días)</summary>
+      <div class="acc-body" style="padding-top:4px;" id="grocery-container"></div>
+    </details>
+  </section>
+
+  <!-- TAB 3: PROGRESO -->
+  <section id="panel-progreso" class="tab-panel">
+    <div class="kpi-grid" id="kpi-grid"></div>
+
+    <div class="card">
+      <div class="section-head" style="margin-top:0; margin-bottom:8px;">
+        <span class="section-title">Tendencia semanal</span>
+        <span class="section-sub" id="chart-count-label">1 registro</span>
+      </div>
+      <div class="metric-tabs" id="metric-tabs"></div>
+      <div class="chart-wrap" id="chart-wrap"></div>
+    </div>
+
+    <div class="card">
+      <div class="section-head" style="margin-top:0; margin-bottom:8px;">
+        <span class="section-title">Registrar báscula (Viernes en ayunas)</span>
+        <span class="section-sub">Precargado con tu último dato</span>
+      </div>
+      <div class="form-grid">
+        <div class="field-group">
+          <label for="in-weight">Peso (kg)</label>
+          <input type="number" step="0.1" inputmode="decimal" id="in-weight" class="input-field tabular" />
         </div>
+        <div class="field-group">
+          <label for="in-fat">Grasa corporal (%)</label>
+          <input type="number" step="0.1" inputmode="decimal" id="in-fat" class="input-field tabular" />
+        </div>
+        <div class="field-group">
+          <label for="in-visceral">Grasa visceral (nivel)</label>
+          <input type="number" step="1" inputmode="numeric" id="in-visceral" class="input-field tabular" />
+        </div>
+        <div class="field-group">
+          <label for="in-muscle">Músculo esquelético (%)</label>
+          <input type="number" step="0.1" inputmode="decimal" id="in-muscle" class="input-field tabular" />
+        </div>
+      </div>
+      <button class="btn btn-primary" style="width:100%;" onclick="saveScan()">Guardar medición de hoy</button>
+
+      <div id="scan-history-wrap" style="margin-top:12px;"></div>
     </div>
-    <div class="timer-controls">
-        <button class="t-btn" onclick="startCustomTimer(20, 'Descanso Circuito (20s)')">20s</button>
-        <button class="t-btn" onclick="startCustomTimer(30, 'Estiramiento (30s)')">30s</button>
-        <button class="t-btn" onclick="startCustomTimer(40, 'Trabajo / Calentamiento (40s)')">40s</button>
-        <button class="t-btn" onclick="startCustomTimer(45, 'Estiramiento (45s)')">45s</button>
-        <button class="t-btn" onclick="startCustomTimer(90, 'Descanso Serie (90s)')">90s</button>
-        <button class="t-btn km-timer" onclick="startCustomTimer(2100, 'Caminata 3.0 km (35 min)')">35m (3km)</button>
+
+    <div class="card">
+      <div class="section-head" style="margin-top:0; margin-bottom:6px;">
+        <span class="section-title">Constancia (últimos 14 días)</span>
+        <span class="section-sub" id="streak-summary">0 días cumplidos</span>
+      </div>
+      <div class="history-14" id="history-14"></div>
     </div>
+
+    <div class="card">
+      <div class="section-head" style="margin-top:0; margin-bottom:8px;">
+        <span class="section-title">Respaldo de datos</span>
+        <span class="section-sub">Para cambiar de celular o guardar copia</span>
+      </div>
+      <div class="quick-action-row">
+        <button class="btn" onclick="exportBackup()">Copiar respaldo JSON</button>
+        <button class="btn" onclick="importBackup()">Importar respaldo</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- COMPACT TIMER DOCK -->
+<div class="timer-dock">
+  <div class="timer-dock-inner">
+    <div class="timer-main-row">
+      <div class="timer-left">
+        <span class="timer-digits tabular" id="timer-display">01:30</span>
+        <span class="timer-label" id="timer-label">Descanso listo</span>
+      </div>
+      <div class="timer-actions">
+        <button class="t-btn" onclick="toggleTimerPresets()" id="btn-presets">Tiempos</button>
+        <button class="t-btn go" onclick="toggleTimer()" id="btn-timer-toggle">Iniciar</button>
+        <button class="t-btn" onclick="stopTimer()">Reset</button>
+      </div>
+    </div>
+    <div class="timer-presets" id="timer-presets">
+      <button class="preset-btn" onclick="startTimer(25, 'Colgado / Plancha 25s')">25s</button>
+      <button class="preset-btn" onclick="startTimer(30, 'Estiramiento 30s')">30s</button>
+      <button class="preset-btn" onclick="startTimer(60, 'Descanso 60s')">60s</button>
+      <button class="preset-btn" onclick="startTimer(90, 'Descanso Serie 90s')">90s</button>
+      <button class="preset-btn" onclick="startTimer(1800, 'Caminata 30 min')">30m</button>
+    </div>
+  </div>
 </div>
 
 <script>
-    const weekDaysMeta = [
-        { key: 'd1', label: 'L' },
-        { key: 'd2', label: 'M' },
-        { key: 'd3', label: 'X' },
-        { key: 'd4', label: 'J' },
-        { key: 'd5', label: 'V' },
-        { key: 'd6', label: 'S' },
-        { key: 'd0', label: 'D' }
-    ];
-
-    const kmDailyCard = [
-        {
-            id: 'km_daily',
-            name: '👟 Caminata Diaria: 6.0 km (8,000 pasos)',
-            badge: '2 x 3.0 km',
-            isKm: true,
-            desc: 'Divide tus 6 km en 2 salidas de 3 km (1.5 km de ida y 1.5 km de regreso a paso firme, ~35 min por salida).',
-            sets: 2,
-            setLabels: ['✓ Vuelta 1 (3.0 km)', '✓ Vuelta 2 (3.0 km)'],
-            timer: 0
+  /* =========================================================================
+     CONFIGURACIÓN MODULAR DEL PLAN (EDITABLE EN FUTURAS FASES)
+     Cuando subas de nivel a Fase 2 o Fase 3, solo editamos este bloque PLAN.
+     ========================================================================= */
+  const PLAN = {
+    meta: {
+      phase: 'FASE 1 · BASE Y ACTIVACIÓN',
+      stepGoal: 8000,
+      stepKmApprox: 5.6,
+      strengthDays: [1, 3, 5], // 1=Lun, 3=Mié, 5=Vie
+      kcalTarget: '1,850–1,950 kcal',
+      proteinTarget: '140–155g prot'
+    },
+    baselineScan: {
+      date: '2026-11-27',
+      weight: 93.7,
+      fat: 30.8,
+      visceral: 11,
+      muscle: 30.0
+    },
+    warmup: {
+      id: 'warmup_expr',
+      name: 'Calentamiento Exprés (5 min)',
+      badge: '5 min',
+      summary: 'Lubrica articulaciones y activa espalda antes de cargar peso.',
+      timer: 300,
+      steps: [
+        '60s girando muñecas, codos y haciendo círculos amplios de hombros.',
+        '10 sentadillas asistidas agarrado de las anillas (baja suave para abrir cadera y rodillas).',
+        '10 activaciones escapulares en barra con pies apoyados en el piso (sin doblar codos, baja los hombros lejos de tus orejas).'
+      ],
+      mistake: 'Empezar frío jalando en barra o anillas; eso es lo que inflama tendones del codo.',
+      videoQuery: 'calentamiento articulaciones calistenia principiantes'
+    },
+    strengthExercises: [
+      {
+        id: 'ex_row',
+        name: '1. Remo invertido en anillas',
+        equip: 'Anillas · Espalda y bíceps',
+        reps: '8–12 reps',
+        sets: 3,
+        rest: 90,
+        hasStrap: true,
+        summary: 'Cuerpo recto inclinado atrás. Mientras más parado estés, más ligero se siente.',
+        technique: {
+          steps: [
+            'Coloca las anillas a la altura del pecho, sujétalas y da pasos hacia adelante hasta quedar inclinado (empieza casi vertical si pesa mucho).',
+            'Aprieta abdomen y glúteos para que el cuerpo sea una tabla, y jala las anillas hacia tus costillas juntando los omóplatos.',
+            'Haz pausa de 1 segundo arriba y baja controlado en 2 segundos sin soltar los hombros de golpe.'
+          ],
+          mistake: 'Encoger los hombros hacia las orejas o doblar la cadera dejando caer las pompas.',
+          adjust: '¿Muy pesado? Da un paso atrás para pararte más. ¿Ya haces 3x12 fácil? Da un paso adelante o baja 1-2 números la correa.',
+          videoQuery: 'remo invertido en anillas tecnica correcta'
         }
-    ];
-
-    const sabadoKmData = [
-        {
-            id: 'sd_sab1',
-            name: 'Sábado Vuelta 1: 3.0 km (~4,000 pasos)',
-            badge: '3.0 km (~35m)',
-            isKm: true,
-            desc: 'Camina a tu punto fijo a 1.5 km de casa y regresa (3 km totales) a paso firme constante.',
-            timer: 0
-        },
-        {
-            id: 'sd_sab2',
-            name: 'Sábado Vuelta 2: 3.0 km (~4,000 pasos)',
-            badge: '3.0 km (~35m)',
-            isKm: true,
-            desc: 'Segunda vuelta de 1.5 km de ida y 1.5 km de regreso para completar tus 6.0 km del sábado.',
-            timer: 0
+      },
+      {
+        id: 'ex_pushup',
+        name: '2. Flexiones inclinadas en anillas',
+        equip: 'Anillas · Pecho, hombro y tríceps',
+        reps: '8–12 reps',
+        sets: 3,
+        rest: 90,
+        hasStrap: true,
+        summary: 'Manos en anillas altas (pecho/cintura). Controla la estabilidad sin abrir demasiado los codos.',
+        technique: {
+          steps: [
+            'Pon las anillas a la altura de tu cintura o pecho, apóyate en ellas y camina hacia atrás quedando inclinado a ~45°.',
+            'Baja controlado en 2 segundos manteniendo los codos a 45° de tu torso (como flecha, no en forma de "T").',
+            'Empuja firme hasta estirar los brazos manteniendo el abdomen tenso para no arquear la espalda baja.'
+          ],
+          mistake: 'Abrir los codos a 90° (lastima el hombro) o dejar que la cadera se hunda hacia el piso.',
+          adjust: 'Si las anillas se mueven demasiado al inicio, hazlas apoyando las manos en una mesa firme o pared alta y pasa a anillas la semana siguiente.',
+          videoQuery: 'flexiones inclinadas en anillas principiantes tecnica'
         }
-    ];
-
-    const domingoKmData = [
-        {
-            id: 'sd_dom1',
-            name: 'Domingo Vuelta 1: 3.0 km (~4,000 pasos)',
-            badge: '3.0 km (~35m)',
-            isKm: true,
-            desc: 'Camina a tu punto fijo a 1.5 km de casa y regresa (3 km totales) a paso firme constante.',
-            timer: 0
-        },
-        {
-            id: 'sd_dom2',
-            name: 'Domingo Vuelta 2: 3.0 km (~4,000 pasos)',
-            badge: '3.0 km (~35m)',
-            isKm: true,
-            desc: 'Segunda vuelta de 1.5 km de ida y 1.5 km de regreso para cerrar la semana con tus 6.0 km del domingo.',
-            timer: 0
+      },
+      {
+        id: 'ex_squat',
+        name: '3. Sentadilla asistida con anillas',
+        equip: 'Anillas · Pierna y glúteo',
+        reps: '10–15 reps',
+        sets: 3,
+        rest: 90,
+        hasStrap: true,
+        summary: 'Agárrate de las anillas frente a ti para bajar profundo cuidando las rodillas.',
+        technique: {
+          steps: [
+            'Párate frente a las anillas con pies al ancho de hombros y puntas ligeramente hacia afuera.',
+            'Echa la cadera hacia atrás y baja controlado en 2 segundos manteniendo el pecho arriba y toda la planta del pie pegada al piso.',
+            'Empuja el piso con los talones para subir, usando los brazos solo como apoyo ligero (deja que las piernas hagan el trabajo).'
+          ],
+          mistake: 'Despegar los talones del piso o dejar que las rodillas se metan hacia adentro al subir.',
+          adjust: 'Si ya sacas 3x15 fácil, usa cada vez menos ayuda de los brazos o haz pausa de 2 segundos abajo.',
+          videoQuery: 'sentadilla asistida con anillas tecnica'
         }
-    ];
-
-    const warmupData = [
-        {
-            id: 'w1',
-            name: '1. Marcha Activa + Abrazos Dinámicos',
-            badge: '60 seg',
-            desc: 'Sube tu temperatura corporal antes de tocar la barra o las anillas.',
-            steps: '<strong>Cómo hacerlo:</strong> Marcha en tu lugar a ritmo constante mientras abres los brazos en cruz y los cruzas frente a tu pecho dando un "abrazo" alternando qué brazo queda arriba.',
-            timer: 60
-        },
-        {
-            id: 'w2',
-            name: '2. Muñecas, Codos y Círculos de Hombro',
-            badge: '60 seg',
-            desc: 'Lubrica las 3 articulaciones que más trabajan en calistenia.',
-            steps: '<strong>Cómo hacerlo:</strong> 20s girando muñecas con dedos entrelazados, 20s doblando y estirando codos (tocando tus hombros) y 20s haciendo círculos gigantes de brazos hacia adelante y atrás.',
-            timer: 60
-        },
-        {
-            id: 'w3',
-            name: '3. Gato-Camello + Apertura Torácica',
-            badge: '10 reps',
-            desc: 'Prepara la columna y quita la rigidez de estar sentado.',
-            steps: '<strong>Cómo hacerlo:</strong> En 4 puntos en el piso, arquea la espalda subiendo y luego húndela sacando el pecho (5 reps). Luego pon una mano tras la nuca y gira el codo hacia el techo (5 por lado).',
-            timer: 0
-        },
-        {
-            id: 'w4',
-            name: '4. Sentadilla Profunda Asistida con Anillas',
-            badge: '10 reps',
-            desc: 'Abre cadera y calienta rodillas y tobillos sin cargar todo tu peso en frío.',
-            steps: '<strong>Cómo hacerlo:</strong> Sujeta las anillas frente a ti, baja profundo con la espalda recta, mantén 2 segundos abajo moviendo suavemente el peso de un tobillo al otro y sube ayudándote con los brazos.',
-            timer: 0
-        },
-        {
-            id: 'w5',
-            name: '5. Cuelgue Descompresivo CON PIES APOYADOS',
-            badge: '40 seg',
-            desc: 'Estira dorsales y descomprime vértebras SIN sobrecargar tus antebrazos con los 90+ kg.',
-            steps: '<strong>Cómo hacerlo:</strong> Toma la barra Ivrea pero deja las puntas de los pies en el piso o sobre una silla/banco. Dobla un poco las rodillas para que tus piernas sostengan el 40-50% de tu peso mientras relajas los hombros.',
-            timer: 40
-        },
-        {
-            id: 'w6',
-            name: '6. Dominadas Escapulares ASISTIDAS',
-            badge: '2 x 8 reps',
-            desc: 'Activa los músculos de la espalda sin quemar tu fuerza antes de la rutina.',
-            steps: '<strong>Cómo hacerlo:</strong> Con los pies apoyados en el banco/silla debajo de la barra (o inclinado en las anillas) y SIN doblar los codos, baja los hombros lejos de tus orejas juntando los omóplatos 1 segundo arriba.',
-            sets: 2,
-            timer: 0
+      },
+      {
+        id: 'ex_hang',
+        name: '4. Colgado en barra (Dead Hang)',
+        equip: 'Barra · Agarre, espalda y hombros',
+        reps: '20–30 seg',
+        sets: 3,
+        rest: 90,
+        exerciseTimer: 25,
+        hasStrap: false,
+        summary: 'Construye fuerza de agarre y hombros para futuras dominadas sin lastimar codos.',
+        technique: {
+          steps: [
+            'Agarra la barra firme al ancho de tus hombros con palmas viendo al frente.',
+            'Si 93+ kg se sienten muy pesados, deja las puntas de los pies tocando el suelo o una silla para quitarte 20–30% del peso.',
+            'Respira lento por la nariz manteniendo el agarre firme hasta completar los 20–30 segundos.'
+          ],
+          mistake: 'Soltarte saltando brusco al terminar; baja siempre controlado apoyando primero los pies.',
+          adjust: 'Cuando aguantes 3x30 segundos con los pies en el aire sin molestia, pasaremos a dominadas escapulares completas y negativas en Fase 2.',
+          videoQuery: 'dead hang barra tecnica beneficios principiantes'
         }
-    ];
-
-    const strengthData = [
-        {
-            id: 's1',
-            name: '1. Dominadas Negativas Asistidas con Silla',
-            equip: 'Barra Ivrea + Silla',
-            reps: '3 x 6 reps',
-            desc: 'Elimina el impacto del salto. Sube a la silla hasta pasar la barbilla, deja las puntas de los pies rozando la silla para quitarte ~25 kg y baja resistiendo en 3-4 segundos.',
-            hasStrap: false
-        },
-        {
-            id: 's2',
-            name: '2. Flexiones Inclinadas en Anillas (Sustituye Fondos)',
-            equip: 'Anillas (Pecho/Cintura)',
-            reps: '3 x 10-12 reps',
-            desc: 'Protege tus hombros: coloca las anillas altas (pecho o cintura), da un paso atrás quedando a 45°, baja en 2s con codos a 45° del torso y empuja firme.',
-            hasStrap: true
-        },
-        {
-            id: 's3',
-            name: '3. Remos Invertidos en Ángulo Moderado',
-            equip: 'Anillas (Pecho)',
-            reps: '3 x 10-12 reps',
-            desc: 'Cuerpo recto inclinado atrás (da un paso más corto si sientes mucha carga en codos). Jala llevando anillas a las costillas, pausa 1s apretando espalda y baja en 2s.',
-            hasStrap: true
-        },
-        {
-            id: 's4',
-            name: '4. Press de Tríceps Inclinado en Anillas',
-            equip: 'Anillas (Pecho/Cintura)',
-            reps: '3 x 10 reps',
-            desc: 'De frente a las anillas con brazos extendidos e inclinado ligeramente al frente, dobla solo los codos llevando tus manos hacia la frente y extiende apretando el tríceps.',
-            hasStrap: true
-        },
-        {
-            id: 's5',
-            name: '5. Sentadilla y Desplante Asistido con Anillas',
-            equip: 'Anillas (Pecho)',
-            reps: '3 x 10 reps/lado',
-            desc: 'Sujeta ambas anillas frente a ti para quitarle presión a las rodillas. Haz un desplante hacia atrás controlado bajando en 2s y sube ayudándote ligeramente con los brazos.',
-            hasStrap: true
-        },
-        {
-            id: 's6',
-            name: '6. Plancha Abdominal Elevada + Rodillas al Pecho',
-            equip: 'Silla o Banco Firme',
-            reps: '3 x 30 seg',
-            desc: 'En lugar de colgarte de la barra cansado, apoya las manos en el borde de una silla o cama firme, aprieta abdomen y glúteos y lleva una rodilla al pecho de forma lenta y alternada.',
-            hasStrap: false
+      },
+      {
+        id: 'ex_plank',
+        name: '5. Plancha inclinada controlada',
+        equip: 'Silla, cama o anillas · Core / Abdomen',
+        reps: '25–35 seg',
+        sets: 3,
+        rest: 60,
+        exerciseTimer: 30,
+        hasStrap: false,
+        summary: 'Activa el abdomen protegiendo la espalda baja, sin fatigarte colgado al final.',
+        technique: {
+          steps: [
+            'Apoya manos o antebrazos en el borde de una silla firme o cama (más fácil que en el piso y menos presión lumbar).',
+            'Forma una línea recta de cabeza a talones, aprieta fuerte los glúteos y mete el ombligo como si fueras a recibir un golpe.',
+            'Respira cortito y constante sin aguantar el aire durante 25–35 segundos.'
+          ],
+          mistake: 'Dejar colgar la panza arqueando la espalda baja (si sientes la lumbar, sube más las manos o para 5 segundos antes).',
+          adjust: '¿Ya aguantas 3x35s fácil? Pasa a hacerla en el piso sobre antebrazos o eleva alternadamente una rodilla al pecho lento.',
+          videoQuery: 'plancha abdominal inclinada tecnica correcta'
         }
-    ];
+      }
+    ],
+    cooldown: {
+      id: 'cooldown_expr',
+      name: 'Enfriamiento Clave (4 min)',
+      badge: '4 min',
+      summary: '3 estiramientos cortos para soltar pecho, espalda y cadera y amanecer sin rigidez.',
+      timer: 40,
+      steps: [
+        'Pecho en "A" con anillas (40s): toma las anillas mirando al lado contrario, brazos atrás apuntando abajo y saca el pecho suave.',
+        'Dorsal a 1 brazo (30s por lado): agarra ambas anillas con una mano, da un paso atrás y empuja la cadera lejos estirando todo el costado.',
+        'Cadera / Psoas (30s por pierna): rodilla en el piso sobre toalla, torso recto, aprieta glúteo y avanza 5 cm la cadera.'
+      ],
+      mistake: 'Rebotar al estirar o forzar hasta sentir dolor punzante; debe ser una tensión cómoda mientras exhalas lento.',
+      videoQuery: 'estiramientos tren superior calistenia post entrenamiento'
+    },
+    activeRestMobility: [
+      { id: 'mob_1', title: 'Caminata de 8,000 pasos (o partido de fútbol/básquet)', desc: 'A tu ritmo con podcast o música. Es lo que más ataca la grasa visceral.' },
+      { id: 'mob_2', title: 'Opcional: 5 min de movilidad suave', desc: 'Círculos de hombros, estiramiento de espalda con anillas y estiramiento de cadera si te sientes rígido.' }
+    ],
+    meals: [
+      { id: 'm_des', title: 'Desayuno (~480–530 kcal · ~35–40g prot)', desc: '3–4 huevos con verdura (espinaca, jitomate, cebolla o ejotes) + 2–3 tortillas de maíz. Café negro o agua.' },
+      { id: 'm_com', title: 'Comida principal (~650–720 kcal · ~50–55g prot)', desc: '200–220g de pollo, res magra o pescado + 1 taza de arroz/frijoles/papa (o 3 tortillas) + verdura + 1/3 aguacate.' },
+      { id: 'm_snk', title: 'Snack opcional (~250 kcal · ~18g prot)', desc: 'Si te da hambre en la tarde: yogur griego sin azúcar + 1 fruta, o 15 almendras. Si no tienes hambre, puedes saltarlo.' },
+      { id: 'm_cen', title: 'Cena ligera (~380–420 kcal · ~35–40g prot)', desc: 'Proteína + verdura + 2–3 tostadas horneadas o 2 tortillas. Rotar: atún máx. 3–4 latas/semana; resto de días pollo, queso panela, carne magra o huevo.' },
+      { id: 'm_agu', title: 'Hidratación sin calorías (2.5–3 L)', desc: 'Agua natural, agua mineral con limón o refresco sin azúcar. Cero refrescos regulares ni aguas frescas azucaradas.' }
+    ],
+    guides: [
+      {
+        title: 'Si alguien más cocinó en casa (Comida mexicana)',
+        items: [
+          { name: 'Regla del plato casero', text: '<span class="tag-good">Mitad del plato:</span> guisado con proteína + verdura/ensalada. <span class="tag-good">Un puño:</span> arroz, pasta o frijoles. Máximo 2–3 tortillas y bebida sin calorías.' },
+          { name: 'Chilaquiles, enchiladas o guisados grasosos', text: 'No los rechaces ni te estreses: sirve una porción moderada, agrega proteína limpia extra (2 huevos o pollo deshebrado), <span class="tag-avoid">mide la crema/queso</span> y haz tu cena más ligera ese día.' },
+          { name: 'Caldos (pollo, res, albóndigas, pozole)', text: '<span class="tag-good">Excelentes aliados.</span> Pide bastante carne y verdura, poca papa/grano, 2 tortillas o tostadas horneadas y evita comer la grasa flotando.' }
+        ]
+      },
+      {
+        title: 'Tacos, Carnitas y Pollo Asado',
+        items: [
+          { name: 'Tacos (asada, pollo, pastor, adobada)', text: '<span class="tag-good">3 a 4 tacos</span> en tortilla normal con mucha cebolla, cilantro, pepino/rábano y salsa. <span class="tag-avoid">Evita:</span> quesadillas gigantes, gringas, chorizo diario y exceso de guacamole aceitoso.' },
+          { name: 'Carnitas', text: '<span class="tag-good">Pide MACIZA</span> (es carne magra con muy buena proteína). 3 tacos con verdura, limón y salsa funcionan perfecto. <span class="tag-avoid">Evita:</span> cuerito, panza, costilla grasosa y chicharrón.' },
+          { name: 'Pollo asado o rostizado', text: '<span class="tag-good">Top 1 en la calle.</span> Pechuga o pierna/muslo quitando la piel, 2–3 tortillas de maíz, cebolla asada y salsa. Evita el paquete lleno de arroz frito y totopos.' }
+        ]
+      },
+      {
+        title: 'Pizza, Sushi y Esquites',
+        items: [
+          { name: 'Pizza', text: 'Come <span class="tag-good">2 rebanadas (máx. 3)</span>, de preferencia después de comer algo de proteína o ensalada para no comerte media caja por hambre. Acompaña siempre con refresco sin azúcar o agua mineral.' },
+          { name: 'Sushi', text: '<span class="tag-good">Elige:</span> rollos naturales, al vapor o a la plancha (salmón, atún, camarón, pollo). <span class="tag-avoid">Evita:</span> rollos empanizados/fritos, bombas de queso crema y aderezo tampico/chipotle en exceso.' },
+          { name: 'Esquites / Elote en vaso', text: 'El elote llena bien y no es el problema. <span class="tag-good">Pídelo sin mayonesa (o media cucharadita)</span>, limón, chile y poco queso. <span class="tag-avoid">Evita:</span> mantequilla extra y capas gruesas de mayonesa.' }
+        ]
+      },
+      {
+        title: 'Improvisar en casa o emergencia en Oxxo / Tiendita',
+        items: [
+          { name: 'Con lo que haya en el refri', text: '• Frijoles de la olla + queso panela asado + pico de gallo.<br>• 3 huevos revueltos con jamón de pavo + 2 tortillas.<br>• 1 lata de atún o sardina + arroz frío + limón y salsa.<br>• Pechuga/carne que sobró + verduras salteadas en spray.' },
+          { name: 'Oxxo / Tiendita de emergencia', text: '• Sobre de atún preparado + paquete chico de tostadas/salmas.<br>• Yogur griego natural sin azúcar + puño chico de almendras o cacahuates naturales.<br>• Sándwich sencillo de jamón de pavo (sin mayonesa extra) + agua mineral.' }
+        ]
+      },
+      {
+        title: 'Protocolo SOS: Ansiedad de picar o pedir comida',
+        items: [
+          { name: 'Minuto 0 a 5 · Volumen líquido', text: 'Vaso grande con mucho hielo de agua mineral con limón y sal, o refresco sin azúcar. El gas calma el impulso rápido.' },
+          { name: 'Minuto 5 a 15 · Crujiente o dulce (<50 kcal)', text: 'Plato grande de pepino o jícama con limón y Tajín, o tazón grande de gelatina light sin azúcar.' },
+          { name: 'Regla de fin de semana', text: 'Haz <strong>1 comida libre</strong> (sábado o domingo), no todo el fin de semana libre. Ese mismo día asegúrate de cumplir tus 8,000 pasos.' }
+        ]
+      }
+    ],
+    grocery: [
+      { id: 'g1', title: 'Huevo: 1 cartera (30 piezas)', desc: 'Cubre tus desayunos y cenas rápidas.' },
+      { id: 'g2', title: 'Pollo / Res magra / Pescado: 1.5 a 1.8 kg', desc: 'Divide para comidas fuertes y 3–4 cenas de la semana.' },
+      { id: 'g3', title: 'Atún en agua: 3 a 4 latas (máximo semanal)', desc: 'Alterna tus cenas con pollo, queso panela o huevo para cuidar el mercurio.' },
+      { id: 'g4', title: 'Queso panela o cottage: 400–500g', desc: 'Comodín rápido para cenas o improvisar.' },
+      { id: 'g5', title: 'Yogur griego SIN azúcar: 1 bote grande', desc: 'Para snacks de la tarde cuando tengas hambre.' },
+      { id: 'g6', title: 'Tortillas de maíz (1 kg) + Tostadas horneadas (1 paq.)', desc: 'Carbohidrato práctico y fácil de medir.' },
+      { id: 'g7', title: 'Arroz (1 kg) o Papa (1.5 kg) / Frijol', desc: 'Para guarnición medida de 1 taza en la comida.' },
+      { id: 'g8', title: 'Aguacate (3–4 pzas) + Almendras (100g)', desc: 'Grasas saludables controladas.' },
+      { id: 'g9', title: 'Verduras base + Kit SOS', desc: 'Espinaca, jitomate, cebolla, calabaza/brócoli, pepino, jícama, limones, gelatina light y agua mineral.' }
+    ]
+  };
 
-    const cooldownData = [
-        {
-            id: 'c1',
-            name: '1. Apertura de Pecho y Bíceps en Forma de "A"',
-            badge: '45 seg',
-            desc: 'Abre el pecho y relaja la parte frontal del hombro después de los ejercicios de empuje.',
-            steps: '<strong>Paso a paso:</strong> Toma las anillas, mira hacia el lado contrario y da un paso al frente. Deja tus brazos estirados atrás pero apuntando ligeramente hacia abajo (en forma de "A", nunca a la altura de la cabeza). Saca el pecho suave y respira lento.',
-            timer: 45
-        },
-        {
-            id: 'c2',
-            name: '2. Descompresión de Dorsales (Un brazo a la vez)',
-            badge: '30s / lado',
-            desc: 'Alarga toda la espalda lateral desde la axila hasta la cadera.',
-            steps: '<strong>Paso a paso:</strong> Junta las 2 anillas y agárralas solo con tu mano derecha. Da un paso largo atrás, dobla las rodillas y empuja tu cadera hacia atrás (como sentándote lejos) dejando que el brazo se estire por completo. Cambia de lado a los 30s.',
-            timer: 30
-        },
-        {
-            id: 'c3',
-            name: '3. Descarga de Muñecas y Antebrazos',
-            badge: '40 seg total',
-            desc: 'Quita la tensión acumulada en antebrazos y tendones del codo.',
-            steps: '<strong>Paso a paso:</strong> Estira el brazo derecho al frente con el codo recto y los dedos apuntando al piso (palma al frente). Con la otra mano jala suavemente los dedos hacia ti 20s. Luego gira la palma hacia ti y presiona el dorso de la mano 20s.',
-            timer: 40
-        },
-        {
-            id: 'c4',
-            name: '4. Estiramiento de Psoas con Glúteo Activo',
-            badge: '30s / pierna',
-            desc: 'Desbloquea la cadera y quita tensión de la espalda baja.',
-            steps: '<strong>Paso a paso:</strong> Pon una rodilla en el piso (sobre cojín/toalla) y el otro pie adelante. Mantén el torso totalmente derecho, APRIETA FUERTE el glúteo de la rodilla que está en el piso y avanza la cadera solo 5 cm hasta sentir el tirón en la ingle.',
-            timer: 30
-        },
-        {
-            id: 'c5',
-            name: '5. Posición del Niño con Respiración Lenta',
-            badge: '45 seg',
-            desc: 'Descarga final para tu zona lumbar y sistema nervioso.',
-            steps: '<strong>Paso a paso:</strong> De rodillas en el piso, siéntate sobre tus talones, estira los brazos lejos al frente apoyando la frente y respira inhalando en 4 segundos por la nariz y soltando el aire en 6 segundos por la boca.',
-            timer: 45
-        }
-    ];
+  /* =========================================================================
+     ESTADO Y PERSISTENCIA POR FECHA (AUTO-REINICIO DIARIO)
+     ========================================================================= */
+  const STORAGE_KEY = 'mi_rutina_v3_state';
 
-    const walkData = [
-        {
-            id: 'mj_w1',
-            name: 'Vuelta 1: 3.0 km Matutinos o de Tarde (~4,000 pasos)',
-            badge: '3.0 km (~35m)',
-            isKm: true,
-            desc: 'Camina a tu punto fijo a 1.5 km de casa y regresa (3 km totales) a paso firme constante con música o podcast.',
-            timer: 0
-        },
-        {
-            id: 'mj_w2',
-            name: 'Vuelta 2: 3.0 km Post-Cena (~4,000 pasos)',
-            badge: '3.0 km (~35m)',
-            isKm: true,
-            desc: 'Segunda vuelta de 1.5 km de ida y 1.5 km de regreso. Baja la glucosa de la cena y completa tus 6 km del día.',
-            timer: 0
-        }
-    ];
+  function getLocalDateStr(offsetDays = 0) {
+    const d = new Date();
+    d.setDate(d.getDate() + offsetDays);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
 
-    const cardioData = [
-        {
-            id: 'mj_c1',
-            name: '1. Marcha Rápida Elevando Rodillas',
-            badge: '3 x 40s',
-            desc: 'Sin saltar: sube las rodillas a la altura de la cadera a ritmo rápido bombeando con los brazos. Cero impacto en rodillas.',
-            sets: 3,
-            timer: 40
-        },
-        {
-            id: 'mj_c2',
-            name: '2. Boxeo de Sombra Continuo',
-            badge: '3 x 40s',
-            desc: 'Pies activos en el piso, lanza golpes rápidos rectos al frente manteniendo el abdomen firme y los hombros sueltos.',
-            sets: 3,
-            timer: 40
-        },
-        {
-            id: 'mj_c3',
-            name: '3. Puentes de Glúteo en el Piso',
-            badge: '3 x 40s',
-            desc: 'Acostado boca arriba con rodillas dobladas, empuja el piso con los talones subiendo la cadera, aprieta glúteos 1s arriba y baja.',
-            sets: 3,
-            timer: 40
-        }
-    ];
+  function formatShortDate(dateStr) {
+    const [y, m, d] = dateStr.split('-').map(Number);
+    const dt = new Date(y, m - 1, d);
+    return dt.toLocaleDateString('es-MX', { day: '2-digit', month: 'short' });
+  }
 
-    const mealsData = [
-        { id: 'm_km1', title: '👟 Caminata Bloque 1: 3.0 km (~4,000 pasos)', desc: '1.5 km de ida + 1.5 km de vuelta a paso firme (~35 min).' },
-        { id: 'm_km2', title: '👟 Caminata Bloque 2: 3.0 km (~4,000 pasos)', desc: 'Segunda vuelta de 3 km completando los 6.0 km diarios (8,000 pasos).' },
-        { id: 'm1', title: '🍳 Desayuno Fijo (~530 kcal | 42g Proteína)', desc: '4 huevos enteros revueltos con espinaca/jitomate/cebolla + 3 tortillas de maíz calientes + Café negro o agua.' },
-        { id: 'm2', title: '🍗 Comida Fuerte Base (~760 kcal | 58g Proteína)', desc: '220g de pechuga de pollo (o res magra/pescado) + 1.5 tazas de arroz cocido (o 2 papas medianas) + Medio plato de verdura + 1/3 aguacate.' },
-        { id: 'm3', title: '🥣 Snack Blindado Anti-Ansiedad (~300 kcal | 22g Proteína)', desc: '1 taza (200g) de Yogur Griego sin azúcar + 1 fruta picada (manzana o plátano) + 15 almendras.' },
-        { id: 'm4', title: '🐟 Cena Fija Saciante (~380 kcal | 40g Proteína)', desc: '2 latas de atún en agua (o 200g pollo deshebrado / queso panela asado) con pico de gallo + 3 tostadas horneadas + 1/4 aguacate.' },
-        { id: 'm5', title: '💧 Hidratación Meta (2.5 a 3 Litros)', desc: 'Agua natural, agua mineral con limón o refresco sin azúcar (Cero calorías líquidas).' }
-    ];
+  function loadState() {
+    let saved = null;
+    try {
+      saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    } catch (e) {}
 
-    const groceryData = [
-        { id: 'g1', title: '🥚 Huevo entero: 1 cartera de 30 piezas', desc: 'Usas 28 huevos a la semana (4 diarios en el desayuno).' },
-        { id: 'g2', title: '🍗 Pechuga de pollo / Res magra / Pescado: 1.6 kg', desc: 'Para tus 7 comidas fuertes de 220g en crudo.' },
-        { id: 'g3', title: '🐟 Atún en agua (o Pollo / Queso Panela): 14 latas', desc: '2 latas por cena (o compra 8 latas + 600g de queso panela/pollo para variar).' },
-        { id: 'g4', title: '🥣 Yogur Griego SIN azúcar: 1.4 kg (2 botes grandes)', desc: '200g diarios para tu snack de la tarde anti-ansiedad.' },
-        { id: 'g5', title: '🌮 Tortillas de maíz (1 kg) + 1 paq. Tostadas Horneadas', desc: '21 tortillas (3 por desayuno) y 21 tostadas horneadas (3 por cena).' },
-        { id: 'g6', title: '🍚 Arroz blanco o integral: 1 bolsa de 1 kg (o 1.5 kg de papa)', desc: 'Para cocinar en tanda tus porciones de 1.5 tazas de arroz cocido.' },
-        { id: 'g7', title: '🥑 Aguacate (4 a 5 piezas) + Almendras (150g)', desc: 'Cubre tu 1/3 de aguacate en comida, 1/4 en cena y 15 almendras diarias.' },
-        { id: 'g8', title: '🍎 Frutas para el snack: 7 piezas (Manzanas / Plátanos)', desc: '1 pieza diaria picada sobre el yogur griego.' },
-        { id: 'g9', title: '🥦 Verduras base: Espinaca, jitomate, cebolla, brócoli/calabaza', desc: 'Para los huevos en la mañana, el pico de gallo de la cena y medio plato en la comida.' },
-        { id: 'g10', title: '🥒 Kit SOS Anti-Ansiedad: 4 pepinos, 2 jícamas, gelatina light', desc: 'Más limones, Tajín/salsa picante, agua mineral y refresco sin azúcar.' }
-    ];
-
-    let state = JSON.parse(localStorage.getItem('calistenia_v2_state')) || {
-        completed: {},
+    if (!saved) {
+      saved = {
+        activeTab: 'hoy',
+        chartMetric: 'weight',
         straps: {},
-        meals: {},
-        weights: [],
-        weekStreak: {},
         grocery: {},
-        activeTab: 'fuerza'
-    };
+        dailyLogs: {},
+        scans: [{ ...PLAN.baselineScan }]
+      };
 
-    if (!state.weekStreak) state.weekStreak = {};
-    if (!state.grocery) state.grocery = {};
-
-    const oldState = JSON.parse(localStorage.getItem('calistenia_state'));
-    if (oldState && (!state.weights || state.weights.length === 0)) {
-        if (oldState.weights) state.weights = oldState.weights;
-        if (oldState.straps) state.straps = oldState.straps;
-        localStorage.setItem('calistenia_v2_state', JSON.stringify(state));
-    }
-
-    function saveState() {
-        localStorage.setItem('calistenia_v2_state', JSON.stringify(state));
-        updateProgress();
-        renderStreak();
-    }
-
-    function renderStreak() {
-        const container = document.getElementById('streak-days-container');
-        if (!container) return;
-        let count = 0;
-        container.innerHTML = weekDaysMeta.map(d => {
-            const isDone = !!state.weekStreak[d.key];
-            if (isDone) count++;
-            return `<div class="day-pill ${isDone ? 'done' : ''}" onclick="toggleStreakDay('${d.key}')">${d.label}</div>`;
-        }).join('');
-        document.getElementById('streak-counter').innerText = `🔥 Racha Semanal 6.0 km: ${count}/7 días`;
-    }
-
-    function toggleStreakDay(dayKey) {
-        state.weekStreak[dayKey] = !state.weekStreak[dayKey];
-        saveState();
-    }
-
-    function resetStreak() {
-        if (confirm('¿Reiniciar el contador semanal de 7 días para arrancar una nueva semana?')) {
-            state.weekStreak = {};
-            saveState();
+      // Migración suave desde la versión anterior si existe en el mismo navegador
+      try {
+        const oldV2 = JSON.parse(localStorage.getItem('calistenia_v2_state'));
+        if (oldV2 && oldV2.straps) {
+          if (oldV2.straps.s3) saved.straps.ex_row = oldV2.straps.s3;
+          if (oldV2.straps.s2) saved.straps.ex_pushup = oldV2.straps.s2;
+          if (oldV2.straps.s5) saved.straps.ex_squat = oldV2.straps.s5;
         }
+      } catch (e) {}
     }
 
-    function checkAutoStreak(fromKey) {
-        const todayKey = 'd' + new Date().getDay();
-        if (fromKey && fromKey.startsWith('sd_sab')) {
-            state.weekStreak['d6'] = !!(state.completed['sd_sab1_s1'] && state.completed['sd_sab2_s1']);
-        } else if (fromKey && fromKey.startsWith('sd_dom')) {
-            state.weekStreak['d0'] = !!(state.completed['sd_dom1_s1'] && state.completed['sd_dom2_s1']);
-        } else {
-            const bothDone = !!(
-                (state.completed['km_daily_s1'] && state.completed['km_daily_s2']) ||
-                (state.completed['mj_w1_s1'] && state.completed['mj_w2_s1']) ||
-                (state.meals['m_km1'] && state.meals['m_km2'])
-            );
-            if (bothDone) {
-                state.weekStreak[todayKey] = true;
-            }
+    if (!saved.dailyLogs) saved.dailyLogs = {};
+    if (!saved.straps) saved.straps = {};
+    if (!saved.grocery) saved.grocery = {};
+    if (!saved.scans || saved.scans.length === 0) saved.scans = [{ ...PLAN.baselineScan }];
+    if (!saved.chartMetric) saved.chartMetric = 'weight';
+    return saved;
+  }
+
+  let state = loadState();
+  const todayStr = getLocalDateStr(0);
+  const openTechDrawers = {};
+
+  function getDayLog(dateStr = todayStr) {
+    if (!state.dailyLogs[dateStr]) {
+      const [y, m, d] = dateStr.split('-').map(Number);
+      const dow = new Date(y, m - 1, d).getDay();
+      state.dailyLogs[dateStr] = {
+        steps: 0,
+        stepsDone: false,
+        sportDone: false,
+        isStrengthOverride: null, // null = automático por día (L-X-V), true/false = cambio manual
+        minMode: false,
+        completed: {},
+        efforts: {},
+        meals: {}
+      };
+    }
+    return state.dailyLogs[dateStr];
+  }
+
+  function isStrengthDayToday() {
+    const log = getDayLog();
+    if (log.isStrengthOverride !== null) return log.isStrengthOverride;
+    const dow = new Date().getDay();
+    return PLAN.meta.strengthDays.includes(dow);
+  }
+
+  function saveState() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  }
+
+  /* =========================================================================
+     RENDER PRINCIPAL
+     ========================================================================= */
+  function renderHeader() {
+    const now = new Date();
+    const formatted = now.toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'short' });
+    document.getElementById('phase-kicker').textContent = PLAN.meta.phase;
+    document.getElementById('header-date').textContent = formatted;
+
+    const chip = document.getElementById('day-chip');
+    if (isStrengthDayToday()) {
+      chip.textContent = 'Día de Fuerza';
+      chip.classList.remove('rest');
+    } else {
+      chip.textContent = 'Descanso Activo';
+      chip.classList.add('rest');
+    }
+    updateProgress();
+  }
+
+  function updateProgress() {
+    const log = getDayLog();
+    let total = 1; // Actividad diaria (pasos o deporte)
+    let done = (log.stepsDone || log.sportDone || log.steps >= PLAN.meta.stepGoal) ? 1 : 0;
+
+    if (isStrengthDayToday()) {
+      const setsPerEx = log.minMode ? 2 : 3;
+      total += 2; // warmup + cooldown
+      if (log.completed[PLAN.warmup.id]) done++;
+      if (log.completed[PLAN.cooldown.id]) done++;
+      PLAN.strengthExercises.forEach(ex => {
+        const sCount = Math.min(setsPerEx, ex.sets);
+        total += sCount;
+        for (let i = 1; i <= sCount; i++) {
+          if (log.completed[`${ex.id}_s${i}`]) done++;
         }
+      });
+    } else {
+      PLAN.activeRestMobility.forEach(item => {
+        total++;
+        if (log.completed[item.id]) done++;
+      });
     }
 
-    function renderWarmupOrCooldown(dataArray, containerId) {
-        const container = document.getElementById(containerId);
-        container.innerHTML = dataArray.map(item => {
-            const setsCount = item.sets || 1;
-            let btns = '';
-            for (let i = 1; i <= setsCount; i++) {
-                const key = `${item.id}_s${i}`;
-                const done = state.completed[key] ? 'done' : '';
-                const label = (item.setLabels && item.setLabels[i - 1]) ? item.setLabels[i - 1] : (setsCount > 1 ? `Serie ${i}` : '✓ Completar');
-                btns += `<button class="set-btn ${done}" onclick="toggleSet('${key}', 0)">${label}</button>`;
-            }
-            const timerBtn = item.timer ? `<button class="timer-quick-btn" onclick="startCustomTimer(${item.timer}, '${item.name}')">⏱ ${item.timer}s</button>` : '';
-            const stepsHtml = item.steps ? `<div class="ex-steps">${item.steps}</div>` : '';
-            const cardClass = item.isKm ? 'card highlight-km' : 'card';
-            const badgeClass = item.isKm ? 'ex-badge km-badge' : 'ex-badge';
-            return `<div class="${cardClass}">
-                <div class="card-header"><span class="ex-title">${item.name}</span><span class="${badgeClass}">${item.badge}</span></div>
-                <div class="ex-desc">${item.desc}</div>
-                ${stepsHtml}
-                <div class="sets-grid">${btns}${timerBtn}</div>
-            </div>`;
-        }).join('');
+    const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+    document.getElementById('progress-fill').style.width = pct + '%';
+    document.getElementById('progress-text').textContent = `${pct}% completado hoy (${done}/${total})`;
+  }
+
+  function renderStepsCard() {
+    const log = getDayLog();
+    const goal = PLAN.meta.stepGoal;
+    const isActivityDone = log.stepsDone || log.sportDone || log.steps >= goal;
+    const effectiveSteps = log.steps > 0 ? log.steps : (log.stepsDone ? goal : 0);
+    const pct = log.sportDone ? 100 : Math.min(100, Math.round((effectiveSteps / goal) * 100));
+
+    const numEl = document.getElementById('steps-display');
+    numEl.textContent = log.sportDone && log.steps === 0 ? 'Deporte ✓' : effectiveSteps.toLocaleString('es-MX');
+    numEl.className = `steps-number tabular ${isActivityDone ? 'done' : ''}`;
+
+    const kmReal = effectiveSteps > 0 ? ((effectiveSteps / goal) * PLAN.meta.stepKmApprox).toFixed(1) : '0.0';
+    document.getElementById('steps-target-label').textContent =
+      `Meta: ${goal.toLocaleString('es-MX')} pasos (~${PLAN.meta.stepKmApprox} km) · Llevas ~${kmReal} km`;
+
+    document.getElementById('steps-pct-badge').textContent = `${pct}%`;
+    document.getElementById('steps-bar-fill').style.width = `${pct}%`;
+
+    const inputEl = document.getElementById('steps-input');
+    if (document.activeElement !== inputEl) {
+      inputEl.value = log.steps > 0 ? log.steps : '';
     }
 
-    function renderAll() {
-        renderStreak();
-        renderWarmupOrCooldown(kmDailyCard, 'daily-km-fuerza');
-        renderWarmupOrCooldown(warmupData, 'warmup-list');
+    const btnSteps = document.getElementById('btn-steps-done');
+    btnSteps.className = `btn ${log.stepsDone || log.steps >= goal ? 'btn-primary' : ''}`;
+    btnSteps.textContent = (log.stepsDone || log.steps >= goal) ? '✓ 8,000+ cumplidos' : 'Marcar 8,000+';
 
-        // Render Strength (L-M-V)
-        const sContainer = document.getElementById('strength-list');
-        sContainer.innerHTML = strengthData.map(item => {
-            let btns = '';
-            for (let i = 1; i <= 3; i++) {
-                const key = `${item.id}_s${i}`;
-                const done = state.completed[key] ? 'done' : '';
-                btns += `<button class="set-btn ${done}" onclick="toggleSet('${key}', 90)">Serie ${i}</button>`;
-            }
-            const strapVal = state.straps[item.id] || '';
-            const strapHtml = item.hasStrap ? `
-                <div class="strap-row">
-                    <span>🔢 Número en correa de anillas:</span>
-                    <input type="number" class="strap-input" value="${strapVal}" placeholder="#" onchange="saveStrap('${item.id}', this.value)">
-                </div>` : '';
-            return `<div class="card">
-                <div class="card-header"><span class="ex-title">${item.name}</span><span class="ex-badge">${item.reps}</span></div>
-                <div class="ex-desc"><strong>${item.equip}:</strong> ${item.desc}</div>
-                ${strapHtml}
-                <div class="sets-grid">${btns}</div>
-            </div>`;
-        }).join('');
+    const btnSport = document.getElementById('btn-sport-done');
+    btnSport.className = `btn ${log.sportDone ? 'btn-active-outline' : ''}`;
+    btnSport.textContent = log.sportDone ? '✓ Jugué deporte' : 'Jugué deporte';
 
-        renderWarmupOrCooldown(cooldownData, 'cooldown-list');
+    renderWeekStrip();
+  }
 
-        // Render M-J Walk & Cardio & Mobility
-        renderWarmupOrCooldown(walkData, 'walk-list');
-        renderWarmupOrCooldown(cardioData, 'cardio-list');
-        const mobData = cooldownData.map(c => ({ ...c, id: 'mj_' + c.id }));
-        renderWarmupOrCooldown(mobData, 'mobility-list');
+  function renderWeekStrip() {
+    const strip = document.getElementById('week-strip');
+    const now = new Date();
+    const currentDow = now.getDay(); // 0=Dom, 1=Lun...
+    const diffToMon = currentDow === 0 ? -6 : 1 - currentDow;
+    const labels = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
 
-        // Render Sábado y Domingo Walk (6.0 km)
-        renderWarmupOrCooldown(sabadoKmData, 'sabado-km-list');
-        renderWarmupOrCooldown(domingoKmData, 'domingo-km-list');
+    let html = '';
+    for (let i = 0; i < 7; i++) {
+      const dateStr = getLocalDateStr(diffToMon + i);
+      const dayLog = state.dailyLogs[dateStr];
+      const stepsOk = dayLog && (dayLog.stepsDone || dayLog.sportDone || dayLog.steps >= PLAN.meta.stepGoal);
+      const strengthOk = dayLog && PLAN.strengthExercises.some(ex => dayLog.completed && dayLog.completed[`${ex.id}_s1`]);
+      const isToday = dateStr === todayStr;
 
-        // Render Meals + Daily 6km
-        const mContainer = document.getElementById('meals-list');
-        mContainer.innerHTML = mealsData.map(m => {
-            const checked = state.meals[m.id] ? 'checked' : '';
-            return `<label class="meal-item">
-                <input type="checkbox" class="meal-check" ${checked} onchange="toggleMeal('${m.id}', this.checked)">
-                <div>
-                    <div style="font-weight:700; color:#fff; font-size:0.92rem;">${m.title}</div>
-                    <div style="font-size:0.84rem; color:var(--muted); margin-top:2px;">${m.desc}</div>
-                </div>
-            </label>`;
-        }).join('');
+      html += `
+        <div class="week-cell ${isToday ? 'today' : ''} ${stepsOk ? 'done' : ''}">
+          <span class="week-label">${labels[i]}</span>
+          <div class="week-dots">
+            <span class="dot ${stepsOk ? 'steps' : ''}" title="Pasos/Deporte"></span>
+            ${strengthOk ? '<span class="dot strength" title="Fuerza"></span>' : ''}
+          </div>
+        </div>
+      `;
+    }
+    strip.innerHTML = html;
+  }
 
-        // Render Grocery List
-        const gContainer = document.getElementById('grocery-list');
-        if (gContainer) {
-            gContainer.innerHTML = groceryData.map(g => {
-                const checked = state.grocery[g.id] ? 'checked' : '';
-                return `<label class="meal-item">
-                    <input type="checkbox" class="meal-check" ${checked} onchange="toggleGrocery('${g.id}', this.checked)">
-                    <div>
-                        <div style="font-weight:700; color:#fff; font-size:0.88rem;">${g.title}</div>
-                        <div style="font-size:0.8rem; color:var(--muted); margin-top:2px;">${g.desc}</div>
-                    </div>
-                </label>`;
-            }).join('');
-        }
+  function renderTodayRoutine() {
+    const area = document.getElementById('today-routine-area');
+    const log = getDayLog();
+    const strengthMode = isStrengthDayToday();
 
-        renderWeights();
-        updateProgress();
+    if (!strengthMode) {
+      const checksHtml = PLAN.activeRestMobility.map(item => {
+        const checked = !!log.completed[item.id];
+        return `
+          <label class="check-item ${checked ? 'checked' : ''}">
+            <input type="checkbox" class="check-box" ${checked ? 'checked' : ''} onchange="toggleSimpleCheck('${item.id}', this.checked)" />
+            <div>
+              <div class="check-title">${item.title}</div>
+              <div class="check-desc">${item.desc}</div>
+            </div>
+          </label>
+        `;
+      }).join('');
+
+      area.innerHTML = `
+        <div class="section-head">
+          <span class="section-title">Descanso activo</span>
+          <button class="btn btn-ghost" style="padding:4px 9px; font-size:0.73rem;" onclick="toggleDayTypeOverride(true)">Hacer fuerza hoy</button>
+        </div>
+        <div class="card">
+          <div style="font-size:0.86rem; color:var(--text-secondary); margin-bottom:8px;">
+            Hoy tu músculo se recupera y crece. Cero circuitos agotadores: enfócate en tus 8,000 pasos y tu alimentación.
+          </div>
+          ${checksHtml}
+        </div>
+      `;
+      return;
     }
 
-    function toggleSet(key, autoTimerSeconds) {
-        state.completed[key] = !state.completed[key];
-        // Sincronizar vueltas de 3km entre pestañas para comodidad
-        if (key === 'km_daily_s1') { state.completed['mj_w1_s1'] = state.completed[key]; state.meals['m_km1'] = state.completed[key]; }
-        if (key === 'km_daily_s2') { state.completed['mj_w2_s1'] = state.completed[key]; state.meals['m_km2'] = state.completed[key]; }
-        if (key === 'mj_w1_s1') { state.completed['km_daily_s1'] = state.completed[key]; state.meals['m_km1'] = state.completed[key]; }
-        if (key === 'mj_w2_s1') { state.completed['km_daily_s2'] = state.completed[key]; state.meals['m_km2'] = state.completed[key]; }
-        if (key === 'sd_sab1_s1' || key === 'sd_dom1_s1') { state.meals['m_km1'] = state.completed[key]; }
-        if (key === 'sd_sab2_s1' || key === 'sd_dom2_s1') { state.meals['m_km2'] = state.completed[key]; }
-        checkAutoStreak(key);
-        saveState();
-        renderAll();
-        if (state.completed[key] && autoTimerSeconds > 0) {
-            startCustomTimer(autoTimerSeconds, 'Descanso de Serie (90s)');
-        }
+    const setsPerEx = log.minMode ? 2 : 3;
+
+    // Warmup card
+    const wDone = !!log.completed[PLAN.warmup.id];
+    const wOpen = !!openTechDrawers[PLAN.warmup.id];
+    const warmupHtml = `
+      <div class="card">
+        <div class="ex-top">
+          <div>
+            <div class="ex-name">${PLAN.warmup.name}</div>
+            <div class="ex-meta">${PLAN.warmup.summary}</div>
+          </div>
+          <div class="ex-right">
+            <button class="tech-btn ${wOpen ? 'open' : ''}" onclick="toggleTech('${PLAN.warmup.id}')">? Pasos</button>
+          </div>
+        </div>
+        <div class="tech-drawer ${wOpen ? 'open' : ''}">
+          <ol class="tech-steps">${PLAN.warmup.steps.map(s => `<li>${s}</li>`).join('')}</ol>
+          <div class="tech-note"><strong>Evita:</strong> ${PLAN.warmup.mistake}</div>
+          <a class="video-link" href="https://www.youtube.com/results?search_query=${encodeURIComponent(PLAN.warmup.videoQuery)}" target="_blank" rel="noopener noreferrer">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+            Ver video en YouTube
+          </a>
+        </div>
+        <div class="sets-row">
+          <button class="set-btn ${wDone ? 'done' : ''}" onclick="toggleSimpleCheck('${PLAN.warmup.id}')">${wDone ? '✓ Calentamiento listo' : 'Marcar completado'}</button>
+          <button class="timer-inline-btn" onclick="startTimer(${PLAN.warmup.timer}, 'Calentamiento 5 min')">5:00</button>
+        </div>
+      </div>
+    `;
+
+    // Strength exercises
+    const exercisesHtml = PLAN.strengthExercises.map(ex => {
+      const sCount = Math.min(setsPerEx, ex.sets);
+      const isOpen = !!openTechDrawers[ex.id];
+      const effort = log.efforts[ex.id] || '';
+      const strapVal = state.straps[ex.id] || '';
+
+      let setsBtns = '';
+      for (let i = 1; i <= sCount; i++) {
+        const key = `${ex.id}_s${i}`;
+        const done = !!log.completed[key];
+        setsBtns += `<button class="set-btn ${done ? 'done' : ''}" onclick="toggleStrengthSet('${key}', ${ex.rest})">${done ? '✓ ' : ''}Serie ${i}</button>`;
+      }
+
+      const timerBtn = ex.exerciseTimer
+        ? `<button class="timer-inline-btn" onclick="startTimer(${ex.exerciseTimer}, '${ex.name.replace(/'/g, '')}')">${ex.exerciseTimer}s</button>`
+        : '';
+
+      const strapHtml = ex.hasStrap ? `
+        <div class="strap-row">
+          <span>Número en correa de anillas</span>
+          <input type="number" inputmode="numeric" class="strap-input tabular" value="${strapVal}" placeholder="#" onchange="saveStrap('${ex.id}', this.value)" />
+        </div>
+      ` : '';
+
+      const progHint = effort === 'facil'
+        ? `<div class="progression-hint">Buen nivel: cuando saques todas las reps limpio, ${ex.hasStrap ? 'baja 1-2 puntos la correa o inclínate más' : 'sube 5 segundos en tu próxima sesión'}.</div>`
+        : (effort === 'pesado'
+          ? `<div class="progression-hint" style="background:var(--warn-dim); color:#FCD34D;">Sin forzar: la próxima sesión ${ex.hasStrap ? 'sube 1 punto la correa o párate más vertical' : 'apoya un poco más los pies o baja 5 segundos'}.</div>`
+          : '');
+
+      return `
+        <div class="card">
+          <div class="ex-top">
+            <div>
+              <div class="ex-name">${ex.name}</div>
+              <div class="ex-meta">${ex.equip} · ${sCount} x ${ex.reps}</div>
+            </div>
+            <div class="ex-right">
+              <button class="tech-btn ${isOpen ? 'open' : ''}" onclick="toggleTech('${ex.id}')">? Técnica</button>
+            </div>
+          </div>
+          <div style="font-size:0.83rem; color:var(--text-secondary);">${ex.summary}</div>
+
+          <div class="tech-drawer ${isOpen ? 'open' : ''}">
+            <ol class="tech-steps">${ex.technique.steps.map(s => `<li>${s}</li>`).join('')}</ol>
+            <div class="tech-note"><strong>Error típico:</strong> ${ex.technique.mistake}</div>
+            <div class="tech-note"><strong>Ajuste rápido:</strong> ${ex.technique.adjust}</div>
+            <a class="video-link" href="https://www.youtube.com/results?search_query=${encodeURIComponent(ex.technique.videoQuery)}" target="_blank" rel="noopener noreferrer">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+              Ver video en YouTube
+            </a>
+          </div>
+
+          ${strapHtml}
+
+          <div class="sets-row">
+            ${setsBtns}
+            ${timerBtn}
+          </div>
+
+          <div class="effort-row">
+            <span class="effort-label">¿Cómo se sintió?</span>
+            <div class="effort-pills">
+              <button class="effort-pill ${effort === 'facil' ? 'active-facil' : ''}" onclick="setEffort('${ex.id}', 'facil')">Fácil</button>
+              <button class="effort-pill ${effort === 'justo' ? 'active-justo' : ''}" onclick="setEffort('${ex.id}', 'justo')">Justo</button>
+              <button class="effort-pill ${effort === 'pesado' ? 'active-pesado' : ''}" onclick="setEffort('${ex.id}', 'pesado')">Pesado</button>
+            </div>
+          </div>
+          ${progHint}
+        </div>
+      `;
+    }).join('');
+
+    // Cooldown card
+    const cDone = !!log.completed[PLAN.cooldown.id];
+    const cOpen = !!openTechDrawers[PLAN.cooldown.id];
+    const cooldownHtml = `
+      <div class="card">
+        <div class="ex-top">
+          <div>
+            <div class="ex-name">${PLAN.cooldown.name}</div>
+            <div class="ex-meta">${PLAN.cooldown.summary}</div>
+          </div>
+          <div class="ex-right">
+            <button class="tech-btn ${cOpen ? 'open' : ''}" onclick="toggleTech('${PLAN.cooldown.id}')">? Pasos</button>
+          </div>
+        </div>
+        <div class="tech-drawer ${cOpen ? 'open' : ''}">
+          <ol class="tech-steps">${PLAN.cooldown.steps.map(s => `<li>${s}</li>`).join('')}</ol>
+          <div class="tech-note"><strong>Nota:</strong> ${PLAN.cooldown.mistake}</div>
+          <a class="video-link" href="https://www.youtube.com/results?search_query=${encodeURIComponent(PLAN.cooldown.videoQuery)}" target="_blank" rel="noopener noreferrer">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+            Ver video en YouTube
+          </a>
+        </div>
+        <div class="sets-row">
+          <button class="set-btn ${cDone ? 'done' : ''}" onclick="toggleSimpleCheck('${PLAN.cooldown.id}')">${cDone ? '✓ Enfriamiento listo' : 'Marcar completado'}</button>
+          <button class="timer-inline-btn" onclick="startTimer(30, 'Estiramiento 30s')">30s</button>
+        </div>
+      </div>
+    `;
+
+    area.innerHTML = `
+      <div class="section-head">
+        <span class="section-title">Fuerza · Cuerpo completo (L-X-V)</span>
+        <button class="btn btn-ghost" style="padding:4px 9px; font-size:0.73rem;" onclick="toggleDayTypeOverride(false)">Cambiar a descanso</button>
+      </div>
+
+      <div class="routine-toolbar">
+        <button class="min-mode-toggle ${log.minMode ? 'active' : ''}" onclick="toggleMinMode()">
+          <span class="toggle-pill"></span>
+          <span>Modo sin ganas (2 series)</span>
+        </button>
+        <span class="section-sub">${log.minMode ? '10 series · ~18 min' : '15 series · ~28 min'}</span>
+      </div>
+
+      ${log.minMode ? '<div class="min-mode-banner">Plan mínimo activado: 2 series por ejercicio. Cumplir en días pesados vale el doble.</div>' : ''}
+
+      ${warmupHtml}
+      ${exercisesHtml}
+      ${cooldownHtml}
+    `;
+  }
+
+  function renderFoodTab() {
+    const log = getDayLog();
+    document.getElementById('diet-target-badge').textContent = `${PLAN.meta.kcalTarget} · ${PLAN.meta.proteinTarget}`;
+
+    document.getElementById('meals-container').innerHTML = PLAN.meals.map(m => {
+      const checked = !!log.meals[m.id];
+      return `
+        <label class="check-item ${checked ? 'checked' : ''}">
+          <input type="checkbox" class="check-box" ${checked ? 'checked' : ''} onchange="toggleMeal('${m.id}', this.checked)" />
+          <div>
+            <div class="check-title">${m.title}</div>
+            <div class="check-desc">${m.desc}</div>
+          </div>
+        </label>
+      `;
+    }).join('');
+
+    document.getElementById('guides-container').innerHTML = PLAN.guides.map((g, idx) => `
+      <details class="acc" ${idx === 0 ? 'open' : ''}>
+        <summary>${g.title}</summary>
+        <div class="acc-body">
+          ${g.items.map(it => `
+            <div class="guide-item">
+              <div class="guide-title">${it.name}</div>
+              <div>${it.text}</div>
+            </div>
+          `).join('')}
+        </div>
+      </details>
+    `).join('');
+
+    document.getElementById('grocery-container').innerHTML = PLAN.grocery.map(item => {
+      const checked = !!state.grocery[item.id];
+      return `
+        <label class="check-item ${checked ? 'checked' : ''}">
+          <input type="checkbox" class="check-box" ${checked ? 'checked' : ''} onchange="toggleGrocery('${item.id}', this.checked)" />
+          <div>
+            <div class="check-title">${item.title}</div>
+            <div class="check-desc">${item.desc}</div>
+          </div>
+        </label>
+      `;
+    }).join('');
+  }
+
+  function renderProgressTab() {
+    const scans = [...state.scans].sort((a, b) => a.date.localeCompare(b.date));
+    const first = scans[0];
+    const latest = scans[scans.length - 1];
+
+    function deltaHtml(curr, base, unit, lowerIsBetter) {
+      if (scans.length < 2) return `<div class="kpi-delta">Línea base (${formatShortDate(base.date)})</div>`;
+      const diff = +(curr - base).toFixed(1);
+      if (diff === 0) return `<div class="kpi-delta">Sin cambio vs base</div>`;
+      const sign = diff > 0 ? '+' : '';
+      const isGood = lowerIsBetter ? diff < 0 : diff > 0;
+      return `<div class="kpi-delta ${isGood ? 'good' : 'bad'}">${sign}${diff}${unit} vs inicio</div>`;
     }
 
-    function saveStrap(id, val) {
-        state.straps[id] = val;
-        saveState();
-    }
+    document.getElementById('kpi-grid').innerHTML = `
+      <div class="kpi-box">
+        <div class="kpi-label">Peso actual</div>
+        <div class="kpi-val tabular">${latest.weight.toFixed(1)} <span style="font-size:0.85rem;color:var(--text-muted)">kg</span></div>
+        ${deltaHtml(latest.weight, first.weight, ' kg', true)}
+      </div>
+      <div class="kpi-box">
+        <div class="kpi-label">Grasa corporal</div>
+        <div class="kpi-val tabular">${latest.fat.toFixed(1)}<span style="font-size:0.85rem;color:var(--text-muted)">%</span></div>
+        ${deltaHtml(latest.fat, first.fat, '%', true)}
+      </div>
+      <div class="kpi-box">
+        <div class="kpi-label">Grasa visceral</div>
+        <div class="kpi-val tabular">${latest.visceral} <span style="font-size:0.85rem;color:var(--text-muted)">niv</span></div>
+        ${deltaHtml(latest.visceral, first.visceral, '', true)}
+      </div>
+      <div class="kpi-box">
+        <div class="kpi-label">Músculo esquelético</div>
+        <div class="kpi-val tabular">${latest.muscle.toFixed(1)}<span style="font-size:0.85rem;color:var(--text-muted)">%</span></div>
+        ${deltaHtml(latest.muscle, first.muscle, '%', false)}
+      </div>
+    `;
 
-    function updateProgress() {
-        let keysToCount = [];
-        if (state.activeTab === 'fuerza') {
-            keysToCount.push('km_daily_s1', 'km_daily_s2');
-            warmupData.forEach(item => {
-                const s = item.sets || 1;
-                for (let i = 1; i <= s; i++) keysToCount.push(`${item.id}_s${i}`);
-            });
-            strengthData.forEach(item => {
-                for (let i = 1; i <= 3; i++) keysToCount.push(`${item.id}_s${i}`);
-            });
-            cooldownData.forEach(item => keysToCount.push(`${item.id}_s1`));
-        } else if (state.activeTab === 'quema') {
-            walkData.forEach(item => keysToCount.push(`${item.id}_s1`));
-            cardioData.forEach(item => {
-                for (let i = 1; i <= 3; i++) keysToCount.push(`${item.id}_s${i}`);
-            });
-            cooldownData.forEach(item => keysToCount.push(`mj_${item.id}_s1`));
-        } else if (state.activeTab === 'sd') {
-            sabadoKmData.forEach(item => keysToCount.push(`${item.id}_s1`));
-            domingoKmData.forEach(item => keysToCount.push(`${item.id}_s1`));
-        } else {
-            mealsData.forEach(m => keysToCount.push(`meal_${m.id}`));
-        }
+    // Pre-fill scan form with latest scan values for 10-second editing
+    const inW = document.getElementById('in-weight');
+    if (document.activeElement !== inW && !inW.dataset.dirty) inW.value = latest.weight;
+    const inF = document.getElementById('in-fat');
+    if (document.activeElement !== inF && !inF.dataset.dirty) inF.value = latest.fat;
+    const inV = document.getElementById('in-visceral');
+    if (document.activeElement !== inV && !inV.dataset.dirty) inV.value = latest.visceral;
+    const inM = document.getElementById('in-muscle');
+    if (document.activeElement !== inM && !inM.dataset.dirty) inM.value = latest.muscle;
 
-        const totalItems = keysToCount.length;
-        let doneItems = 0;
-        if (state.activeTab === 'dieta') {
-            doneItems = Object.values(state.meals).filter(Boolean).length;
-        } else {
-            doneItems = keysToCount.filter(k => state.completed[k]).length;
-        }
+    renderChart(scans);
+    renderScanHistory(scans);
+    renderHistory14();
+  }
 
-        const pct = totalItems > 0 ? Math.min(100, Math.round((doneItems / totalItems) * 100)) : 0;
-        document.getElementById('progress-bar').style.width = pct + '%';
-        document.getElementById('progress-text').innerText = `${pct}% (${doneItems}/${totalItems})`;
-    }
+  function renderChart(scans) {
+    const metrics = [
+      { key: 'weight', label: 'Peso (kg)', unit: 'kg' },
+      { key: 'fat', label: 'Grasa %', unit: '%' },
+      { key: 'muscle', label: 'Músculo %', unit: '%' },
+      { key: 'visceral', label: 'Visceral', unit: '' }
+    ];
 
-    function resetWorkout(type) {
-        if (confirm('¿Reiniciar las casillas completadas de este bloque? (Tu racha semanal, correas y pesos se conservan).')) {
-            if (type === 'fuerza') {
-                Object.keys(state.completed).forEach(k => {
-                    if (!k.startsWith('mj_') && !k.startsWith('sd_')) delete state.completed[k];
-                });
-            } else if (type === 'quema') {
-                Object.keys(state.completed).forEach(k => {
-                    if (k.startsWith('mj_')) delete state.completed[k];
-                });
-            } else if (type === 'sd') {
-                Object.keys(state.completed).forEach(k => {
-                    if (k.startsWith('sd_')) delete state.completed[k];
-                });
-            }
-            saveState();
-            renderAll();
-        }
-    }
+    document.getElementById('chart-count-label').textContent = `${scans.length} ${scans.length === 1 ? 'registro' : 'registros'}`;
+    document.getElementById('metric-tabs').innerHTML = metrics.map(m =>
+      `<button class="metric-pill ${state.chartMetric === m.key ? 'active' : ''}" onclick="setChartMetric('${m.key}')">${m.label}</button>`
+    ).join('');
 
-    function toggleMeal(id, val) {
-        state.meals[id] = val;
-        if (id === 'm_km1') { state.completed['km_daily_s1'] = val; state.completed['mj_w1_s1'] = val; }
-        if (id === 'm_km2') { state.completed['km_daily_s2'] = val; state.completed['mj_w2_s1'] = val; }
-        checkAutoStreak(id);
-        saveState();
-        renderAll();
-    }
+    const activeM = metrics.find(m => m.key === state.chartMetric) || metrics[0];
+    const wrap = document.getElementById('chart-wrap');
+    const values = scans.map(s => s[activeM.key]);
+    const minVal = Math.min(...values);
+    const maxVal = Math.max(...values);
+    const pad = Math.max(0.8, (maxVal - minVal) * 0.25);
+    const yMin = minVal - pad;
+    const yMax = maxVal + pad;
 
-    function resetMeals() {
-        state.meals = {};
-        delete state.completed['km_daily_s1'];
-        delete state.completed['km_daily_s2'];
-        delete state.completed['mj_w1_s1'];
-        delete state.completed['mj_w2_s1'];
-        saveState();
-        renderAll();
-    }
+    const W = 540, H = 155, pL = 42, pR = 20, pT = 18, pB = 26;
+    const plotW = W - pL - pR;
+    const plotH = H - pT - pB;
 
-    function toggleGrocery(id, val) {
-        state.grocery[id] = val;
-        saveState();
-    }
-
-    function resetGrocery() {
-        state.grocery = {};
-        saveState();
-        renderAll();
-    }
-
-    function saveWeight() {
-        const input = document.getElementById('weight-input');
-        const val = parseFloat(input.value);
-        if (!val) return;
-        const date = new Date().toLocaleDateString('es-MX', { day: '2-digit', month: 'short' });
-        state.weights.unshift({ date, val });
-        input.value = '';
-        saveState();
-        renderWeights();
-    }
-
-    function renderWeights() {
-        const container = document.getElementById('weight-history');
-        if (!state.weights || state.weights.length === 0) {
-            container.innerHTML = 'Sin registros aún. Ingresa tu peso de este viernes para iniciar el historial.';
-            return;
-        }
-        const firstWeight = state.weights[state.weights.length - 1].val;
-        const currentWeight = state.weights[0].val;
-        const diff = (currentWeight - firstWeight).toFixed(1);
-        const sign = diff > 0 ? '+' : '';
-        container.innerHTML = `<div style="margin-bottom:6px; color:var(--accent); font-weight:700;">Cambio desde primer registro (${firstWeight} kg): ${sign}${diff} kg</div>` +
-            state.weights.slice(0, 8).map(w => `<div>📅 ${w.date}: <strong>${w.val} kg</strong></div>`).join('');
-    }
-
-    function exportData() {
-        const dataStr = JSON.stringify(state);
-        navigator.clipboard.writeText(dataStr).then(() => {
-            alert('¡Respaldo copiado al portapapeles! Pégalo en un mensaje para ti mismo y usa "Pegar Respaldo" en tu otro dispositivo.');
-        }).catch(() => {
-            prompt('Copia este texto de respaldo:', dataStr);
-        });
-    }
-
-    function importData() {
-        const input = prompt('Pega aquí el texto de respaldo que copiaste de tu otro dispositivo:');
-        if (!input) return;
-        try {
-            const parsed = JSON.parse(input);
-            if (parsed && typeof parsed === 'object') {
-                state = parsed;
-                if (!state.weekStreak) state.weekStreak = {};
-                if (!state.grocery) state.grocery = {};
-                saveState();
-                renderAll();
-                alert('¡Datos restaurados con éxito!');
-            }
-        } catch (e) {
-            alert('El texto pegado no es válido.');
-        }
-    }
-
-    function switchTab(tab, btn) {
-        state.activeTab = tab;
-        document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
-        document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
-        document.getElementById('tab-' + tab).classList.add('active');
-        if (btn) btn.classList.add('active');
-        updateProgress();
-    }
-
-    // Detector de Día Automático (Lunes a Domingo)
-    function initDayIndicator() {
-        const days = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
-        const d = new Date().getDay();
-        const banner = document.getElementById('today-indicator');
-        if (d === 1 || d === 3 || d === 5) {
-            banner.innerText = `📅 Hoy es ${days[d]}: Toca Fuerza L-M-V + 6.0 km`;
-            switchTab('fuerza', document.getElementById('btn-tab-fuerza'));
-        } else if (d === 2 || d === 4) {
-            banner.innerText = `📅 Hoy es ${days[d]}: Toca Quema M-J + 6.0 km`;
-            switchTab('quema', document.getElementById('btn-tab-quema'));
-        } else {
-            banner.innerText = `📅 Hoy es ${days[d]}: Toca Caminata S-D (6.0 km) + Dieta`;
-            switchTab('sd', document.getElementById('btn-tab-sd'));
-        }
-    }
-
-    // Screen Wake Lock (Evita que se apague la pantalla del celular)
-    let wakeLock = null;
-    async function requestWakeLock() {
-        try {
-            if ('wakeLock' in navigator) {
-                wakeLock = await navigator.wakeLock.request('screen');
-                document.getElementById('wake-status').innerText = '💡 Pantalla siempre activa';
-            }
-        } catch (err) {
-            document.getElementById('wake-status').innerText = '';
-        }
-    }
-    document.addEventListener('visibilitychange', () => {
-        if (wakeLock !== null && document.visibilityState === 'visible') {
-            requestWakeLock();
-        }
+    const coords = scans.map((s, idx) => {
+      const x = scans.length === 1 ? pL + plotW / 2 : pL + (idx / (scans.length - 1)) * plotW;
+      const y = pT + (1 - (s[activeM.key] - yMin) / (yMax - yMin)) * plotH;
+      return { x, y, val: s[activeM.key], label: formatShortDate(s.date) };
     });
 
-    // Timer Logic with Web Audio API Beep
-    let timerInterval = null;
-    let remainingSeconds = 90;
-    let isRunning = false;
+    const linePath = coords.map((c, i) => `${i === 0 ? 'M' : 'L'} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`).join(' ');
+    const areaPath = coords.length > 1
+      ? `${linePath} L ${coords[coords.length - 1].x.toFixed(1)} ${(pT + plotH).toFixed(1)} L ${coords[0].x.toFixed(1)} ${(pT + plotH).toFixed(1)} Z`
+      : '';
 
-    function updateTimerDisplay() {
-        const mins = String(Math.floor(remainingSeconds / 60)).padStart(2, '0');
-        const secs = String(remainingSeconds % 60).padStart(2, '0');
-        const el = document.getElementById('timer-display');
-        el.innerText = `${mins}:${secs}`;
+    const gridLines = [0, 0.5, 1].map(frac => {
+      const y = pT + frac * plotH;
+      const val = (yMax - frac * (yMax - yMin)).toFixed(activeM.key === 'visceral' ? 0 : 1);
+      return `
+        <line x1="${pL}" y1="${y}" x2="${W - pR}" y2="${y}" stroke="#232A33" stroke-dasharray="3 3" />
+        <text x="${pL - 6}" y="${y + 4}" text-anchor="end" fill="#66727F" font-size="11">${val}</text>
+      `;
+    }).join('');
+
+    const dotsHtml = coords.map((c, idx) => {
+      const showLabel = coords.length <= 6 || idx === 0 || idx === coords.length - 1;
+      return `
+        <circle cx="${c.x}" cy="${c.y}" r="4.5" fill="#22C55E" stroke="#0A0C0E" stroke-width="2" />
+        ${showLabel ? `<text x="${c.x}" y="${c.y - 9}" text-anchor="middle" fill="#F2F5F7" font-size="11" font-weight="700">${c.val}${activeM.unit}</text>` : ''}
+        ${showLabel ? `<text x="${c.x}" y="${H - 6}" text-anchor="middle" fill="#66727F" font-size="10">${c.label}</text>` : ''}
+      `;
+    }).join('');
+
+    wrap.innerHTML = `
+      <svg viewBox="0 0 ${W} ${H}" width="100%" height="100%" preserveAspectRatio="none">
+        <defs>
+          <linearGradient id="greenFade" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#22C55E" stop-opacity="0.28"/>
+            <stop offset="100%" stop-color="#22C55E" stop-opacity="0"/>
+          </linearGradient>
+        </defs>
+        ${gridLines}
+        ${areaPath ? `<path d="${areaPath}" fill="url(#greenFade)" />` : ''}
+        ${coords.length > 1 ? `<path d="${linePath}" fill="none" stroke="#22C55E" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />` : ''}
+        ${dotsHtml}
+      </svg>
+    `;
+  }
+
+  function renderScanHistory(scans) {
+    const rev = [...scans].reverse();
+    const rows = rev.map((s) => `
+      <tr>
+        <td>${formatShortDate(s.date)}</td>
+        <td class="tabular"><strong>${s.weight.toFixed(1)}</strong> kg</td>
+        <td class="tabular">${s.fat.toFixed(1)}%</td>
+        <td class="tabular">${s.visceral}</td>
+        <td class="tabular">${s.muscle.toFixed(1)}%</td>
+        <td style="text-align:right;">
+          ${scans.length > 1 ? `<button class="del-row-btn" onclick="deleteScan('${s.date}')" title="Eliminar">×</button>` : ''}
+        </td>
+      </tr>
+    `).join('');
+
+    document.getElementById('scan-history-wrap').innerHTML = `
+      <table class="history-table">
+        <thead>
+          <tr><th>Fecha</th><th>Peso</th><th>Grasa</th><th>Visc.</th><th>Músc.</th><th></th></tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>
+    `;
+  }
+
+  function renderHistory14() {
+    let html = '';
+    let okCount = 0;
+    for (let i = -13; i <= 0; i++) {
+      const ds = getLocalDateStr(i);
+      const log = state.dailyLogs[ds];
+      const stepsOk = log && (log.stepsDone || log.sportDone || log.steps >= PLAN.meta.stepGoal);
+      const strengthOk = log && PLAN.strengthExercises.some(ex => log.completed && log.completed[`${ex.id}_s1`]);
+      if (stepsOk) okCount++;
+      const dayNum = ds.split('-')[2];
+      html += `
+        <div class="h14-cell ${stepsOk ? 'steps-ok' : ''}">
+          <div class="tabular">${dayNum}</div>
+          <span class="h14-tag">${strengthOk ? 'F' : (stepsOk ? '✓' : '·')}</span>
+        </div>
+      `;
+    }
+    document.getElementById('history-14').innerHTML = html;
+    document.getElementById('streak-summary').textContent = `${okCount}/14 días activos (F = Fuerza)`;
+  }
+
+  /* =========================================================================
+     INTERACCIONES
+     ========================================================================= */
+  function switchTab(tab) {
+    state.activeTab = tab;
+    saveState();
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.getElementById('panel-' + tab).classList.add('active');
+    const activeBtn = document.querySelector(`.tab-btn[data-tab="${tab}"]`);
+    if (activeBtn) activeBtn.classList.add('active');
+    if (tab === 'progreso') renderProgressTab();
+  }
+
+  function saveStepsInput() {
+    const val = parseInt(document.getElementById('steps-input').value, 10);
+    const log = getDayLog();
+    log.steps = isNaN(val) || val < 0 ? 0 : val;
+    if (log.steps >= PLAN.meta.stepGoal) log.stepsDone = true;
+    saveState();
+    renderStepsCard();
+    updateProgress();
+  }
+
+  function toggleStepsDone() {
+    const log = getDayLog();
+    if (log.steps >= PLAN.meta.stepGoal) {
+      log.stepsDone = !log.stepsDone;
+      if (!log.stepsDone) log.steps = 0;
+    } else {
+      log.stepsDone = !log.stepsDone;
+    }
+    saveState();
+    renderStepsCard();
+    updateProgress();
+  }
+
+  function toggleSportDone() {
+    const log = getDayLog();
+    log.sportDone = !log.sportDone;
+    saveState();
+    renderStepsCard();
+    updateProgress();
+  }
+
+  function toggleDayTypeOverride(forceStrength) {
+    const log = getDayLog();
+    log.isStrengthOverride = forceStrength;
+    saveState();
+    renderHeader();
+    renderTodayRoutine();
+  }
+
+  function toggleMinMode() {
+    const log = getDayLog();
+    log.minMode = !log.minMode;
+    saveState();
+    renderTodayRoutine();
+    updateProgress();
+  }
+
+  function toggleTech(id) {
+    openTechDrawers[id] = !openTechDrawers[id];
+    renderTodayRoutine();
+  }
+
+  function toggleSimpleCheck(id, forcedVal) {
+    const log = getDayLog();
+    log.completed[id] = typeof forcedVal === 'boolean' ? forcedVal : !log.completed[id];
+    saveState();
+    renderTodayRoutine();
+    updateProgress();
+  }
+
+  function toggleStrengthSet(key, restSeconds) {
+    const log = getDayLog();
+    log.completed[key] = !log.completed[key];
+    saveState();
+    renderTodayRoutine();
+    renderWeekStrip();
+    updateProgress();
+    if (log.completed[key] && restSeconds > 0) {
+      startTimer(restSeconds, `Descanso (${restSeconds}s)`);
+    }
+  }
+
+  function saveStrap(exId, val) {
+    state.straps[exId] = val;
+    saveState();
+  }
+
+  function setEffort(exId, level) {
+    const log = getDayLog();
+    log.efforts[exId] = log.efforts[exId] === level ? '' : level;
+    saveState();
+    renderTodayRoutine();
+  }
+
+  function toggleMeal(id, checked) {
+    const log = getDayLog();
+    log.meals[id] = checked;
+    saveState();
+    renderFoodTab();
+  }
+
+  function toggleGrocery(id, checked) {
+    state.grocery[id] = checked;
+    saveState();
+    renderFoodTab();
+  }
+
+  function resetGrocery() {
+    if (confirm('¿Limpiar las palomitas de la lista del súper?')) {
+      state.grocery = {};
+      saveState();
+      renderFoodTab();
+    }
+  }
+
+  function setChartMetric(metric) {
+    state.chartMetric = metric;
+    saveState();
+    renderProgressTab();
+  }
+
+  function saveScan() {
+    const weight = parseFloat(document.getElementById('in-weight').value);
+    const fat = parseFloat(document.getElementById('in-fat').value);
+    const visceral = parseInt(document.getElementById('in-visceral').value, 10);
+    const muscle = parseFloat(document.getElementById('in-muscle').value);
+
+    if ([weight, fat, visceral, muscle].some(v => isNaN(v))) {
+      alert('Completa los 4 campos de tu báscula antes de guardar.');
+      return;
     }
 
-    function playBeep() {
-        try {
-            const ctx = new (window.AudioContext || window.webkitAudioContext)();
-            [0, 0.25, 0.5].forEach(delay => {
-                const osc = ctx.createOscillator();
-                const gain = ctx.createGain();
-                osc.connect(gain);
-                gain.connect(ctx.destination);
-                osc.frequency.value = 880;
-                osc.type = 'sine';
-                osc.start(ctx.currentTime + delay);
-                osc.stop(ctx.currentTime + delay + 0.18);
-            });
-            if (navigator.vibrate) navigator.vibrate([300, 100, 300]);
-        } catch (e) {}
+    const idx = state.scans.findIndex(s => s.date === todayStr);
+    const entry = { date: todayStr, weight, fat, visceral, muscle };
+    if (idx >= 0) {
+      state.scans[idx] = entry;
+    } else {
+      state.scans.push(entry);
     }
 
-    function startCustomTimer(seconds, label) {
-        requestWakeLock();
-        clearInterval(timerInterval);
-        remainingSeconds = seconds;
-        document.getElementById('timer-label').innerText = label.toUpperCase();
-        const disp = document.getElementById('timer-display');
-        disp.classList.remove('finished');
-        disp.classList.add('running');
-        isRunning = true;
-        document.getElementById('start-pause-btn').innerText = '⏸ Pausa';
-        updateTimerDisplay();
+    ['in-weight', 'in-fat', 'in-visceral', 'in-muscle'].forEach(id => {
+      delete document.getElementById(id).dataset.dirty;
+    });
 
-        timerInterval = setInterval(() => {
-            remainingSeconds--;
-            updateTimerDisplay();
-            if (remainingSeconds <= 0) {
-                clearInterval(timerInterval);
-                isRunning = false;
-                disp.classList.remove('running');
-                disp.classList.add('finished');
-                document.getElementById('start-pause-btn').innerText = '▶ Iniciar';
-                document.getElementById('timer-label').innerText = '¡TIEMPO TERMINADO! A DARLE 🔥';
-                playBeep();
-            }
-        }, 1000);
+    saveState();
+    renderProgressTab();
+  }
+
+  function deleteScan(dateStr) {
+    if (state.scans.length <= 1) return;
+    if (confirm(`¿Eliminar el registro del ${formatShortDate(dateStr)}?`)) {
+      state.scans = state.scans.filter(s => s.date !== dateStr);
+      saveState();
+      renderProgressTab();
     }
+  }
 
-    function toggleTimer() {
-        if (isRunning) {
-            clearInterval(timerInterval);
-            isRunning = false;
-            document.getElementById('start-pause-btn').innerText = '▶ Reanudar';
-            document.getElementById('timer-display').classList.remove('running');
-        } else {
-            if (remainingSeconds <= 0) remainingSeconds = 90;
-            startCustomTimer(remainingSeconds, document.getElementById('timer-label').innerText);
-        }
+  function exportBackup() {
+    const payload = JSON.stringify(state);
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(payload).then(() => {
+        alert('Respaldo copiado al portapapeles. Guárdalo en tus notas o WhatsApp para restaurarlo en otro dispositivo.');
+      }).catch(() => prompt('Copia este respaldo:', payload));
+    } else {
+      prompt('Copia este respaldo:', payload);
     }
+  }
 
-    function stopTimer() {
-        clearInterval(timerInterval);
-        isRunning = false;
-        remainingSeconds = 90;
-        const disp = document.getElementById('timer-display');
-        disp.classList.remove('running', 'finished');
-        document.getElementById('start-pause-btn').innerText = '▶ Iniciar';
-        document.getElementById('timer-label').innerText = 'CRONÓMETRO DE DESCANSO';
-        updateTimerDisplay();
+  function importBackup() {
+    const raw = prompt('Pega aquí el texto JSON de tu respaldo:');
+    if (!raw) return;
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && parsed.dailyLogs) {
+        state = parsed;
+        saveState();
+        renderAll();
+        alert('Respaldo restaurado correctamente.');
+      } else {
+        alert('El respaldo no tiene el formato esperado.');
+      }
+    } catch (e) {
+      alert('El texto pegado no es un JSON válido.');
     }
+  }
 
-    renderAll();
-    initDayIndicator();
+  /* =========================================================================
+     CRONÓMETRO + WAKE LOCK + AUDIO BEEP
+     ========================================================================= */
+  let wakeLock = null;
+  async function requestWakeLock() {
+    try {
+      if ('wakeLock' in navigator) {
+        wakeLock = await navigator.wakeLock.request('screen');
+        document.getElementById('wake-status').textContent = 'Pantalla siempre activa';
+      } else {
+        document.getElementById('wake-status').textContent = '';
+      }
+    } catch (e) {
+      document.getElementById('wake-status').textContent = '';
+    }
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (wakeLock !== null && document.visibilityState === 'visible') requestWakeLock();
+  });
+
+  let timerInt = null;
+  let remainingSec = 90;
+  let timerRunning = false;
+
+  function updateTimerUI() {
+    const m = String(Math.floor(remainingSec / 60)).padStart(2, '0');
+    const s = String(remainingSec % 60).padStart(2, '0');
+    document.getElementById('timer-display').textContent = `${m}:${s}`;
+  }
+
+  function beepDone() {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      [0, 0.22, 0.44].forEach(delay => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.frequency.value = 880;
+        osc.type = 'sine';
+        osc.start(ctx.currentTime + delay);
+        osc.stop(ctx.currentTime + delay + 0.16);
+      });
+      if (navigator.vibrate) navigator.vibrate([250, 100, 250]);
+    } catch (e) {}
+  }
+
+  function startTimer(seconds, label) {
     requestWakeLock();
+    clearInterval(timerInt);
+    remainingSec = seconds;
+    timerRunning = true;
+    document.getElementById('timer-label').textContent = label || 'Descanso';
+    const disp = document.getElementById('timer-display');
+    disp.classList.remove('finished');
+    disp.classList.add('running');
+    document.getElementById('btn-timer-toggle').textContent = 'Pausa';
+    document.getElementById('timer-presets').classList.remove('open');
+    updateTimerUI();
+
+    timerInt = setInterval(() => {
+      remainingSec--;
+      updateTimerUI();
+      if (remainingSec <= 0) {
+        clearInterval(timerInt);
+        timerRunning = false;
+        disp.classList.remove('running');
+        disp.classList.add('finished');
+        document.getElementById('btn-timer-toggle').textContent = 'Iniciar';
+        document.getElementById('timer-label').textContent = 'Tiempo terminado';
+        beepDone();
+      }
+    }, 1000);
+  }
+
+  function toggleTimer() {
+    if (timerRunning) {
+      clearInterval(timerInt);
+      timerRunning = false;
+      document.getElementById('btn-timer-toggle').textContent = 'Seguir';
+      document.getElementById('timer-display').classList.remove('running');
+    } else {
+      if (remainingSec <= 0) remainingSec = 90;
+      startTimer(remainingSec, document.getElementById('timer-label').textContent);
+    }
+  }
+
+  function stopTimer() {
+    clearInterval(timerInt);
+    timerRunning = false;
+    remainingSec = 90;
+    const disp = document.getElementById('timer-display');
+    disp.classList.remove('running', 'finished');
+    document.getElementById('btn-timer-toggle').textContent = 'Iniciar';
+    document.getElementById('timer-label').textContent = 'Descanso listo';
+    updateTimerUI();
+  }
+
+  function toggleTimerPresets() {
+    document.getElementById('timer-presets').classList.toggle('open');
+  }
+
+  // Mark form fields dirty when user edits manually
+  ['in-weight', 'in-fat', 'in-visceral', 'in-muscle'].forEach(id => {
+    document.getElementById(id).addEventListener('input', (e) => {
+      e.target.dataset.dirty = '1';
+    });
+  });
+
+  function renderAll() {
+    renderHeader();
+    renderStepsCard();
+    renderTodayRoutine();
+    renderFoodTab();
+    renderProgressTab();
+    switchTab(state.activeTab || 'hoy');
+  }
+
+  renderAll();
+  requestWakeLock();
 </script>
 </body>
 </html>
+'''
+
+out_path = 'index.html'
+with open(out_path, 'w', encoding='utf-8') as f:
+    f.write(html_content)
+
+# Basic verification
+size = os.path.getsize(out_path)
+script_match = re.search(r'<script>(.*)</script>', html_content, re.S)
+assert script_match, "Missing script tag"
+js_code = script_match.group(1)
+
+# Check onclick/onchange handlers exist as functions in JS
+handlers = set(re.findall(r'on(?:click|change)="([a-zA-Z0-9_]+)\(', html_content))
+defined_funcs = set(re.findall(r'function\s+([a-zA-Z0-9_]+)\s*\(', js_code))
+missing = handlers - defined_funcs
+print(f"File generated: {out_path} ({size} bytes)")
+print(f"Handlers checked: {len(handlers)}, Missing: {missing}")
+assert not missing, f"Missing JS functions: {missing}"
+
+# Try checking JS syntax with node if installed
+import subprocess
+try:
+    res = subprocess.run(['node', '--check', '-e', js_code], capture_output=True, text=True)
+    print("Node syntax check returncode:", res.returncode)
+    if res.stderr:
+        print("Node stderr:", res.stderr)
+except FileNotFoundError:
+    print("Node not available in sandbox; static check passed.")
